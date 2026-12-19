@@ -46,6 +46,8 @@ The repository is ready for [Railway](https://railway.com): `railway.json` tells
 4. **Settings → Networking → Generate Domain** (or add your own domain).
 5. Deploy. On every start the container applies migrations and runs first-time setup (Grades 9–12, subjects, the current academic year, the first admin). No sample data is loaded.
 
+**Demo data on Railway (optional):** add the variable `LOAD_SAMPLE_DATA=yes` and redeploy. On start it fills an *empty* school with sample Grade 9–12 classes, about 30 students with illustrated photos, fees, payments, marks and attendance, plus staff logins `registrar`, `finance`, `gate`, `teacher1`…`teacher16` (password `Teacher123`). It does nothing if students already exist. Remove the variable afterwards, and deactivate or reset those staff passwords before real use — the site is on the public internet.
+
 Set `APP_URL` / the domain **before printing ID cards** — the QR codes contain it. Student photos and the logo are stored in PostgreSQL, so no volume is needed; use Railway's database backups.
 
 ## Run it in production (Docker)
