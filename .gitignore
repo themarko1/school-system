@@ -1,0 +1,14 @@
+node_modules
+.next
+.next-preview
+.env
+.env.local
+*.tsbuildinfo
+next-env.d.ts
+backups
+dist-scripts
+.local
+*.log
+# Reference image with real people's national ID cards — never commit
+printing_format_sample.png
+_old-demo/new-system-package.tar.gz

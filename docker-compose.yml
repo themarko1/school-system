@@ -1,0 +1,56 @@
+# Production stack: app + PostgreSQL + daily backups.
+# 1. cp .env.production.example .env   2. edit .env   3. docker compose up -d
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: school
+      POSTGRES_USER: school
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
+      TZ: Africa/Addis_Ababa
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U school -d school"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  app:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      db: { condition: service_healthy }
+    environment:
+      DATABASE_URL: postgres://school:${DB_PASSWORD}@db:5432/school
+      APP_SECRET: ${APP_SECRET:?Set APP_SECRET in .env}
+      APP_URL: ${APP_URL:?Set APP_URL in .env}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-admin}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?Set ADMIN_PASSWORD in .env}
+      ADMIN_NAME: ${ADMIN_NAME:-School Administrator}
+      SCHOOL_NAME: ${SCHOOL_NAME:-Excel School}
+      ID_PREFIX: ${ID_PREFIX:-EX}
+    ports:
+      - "${PORT:-3000}:3000"
+
+  backup:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    depends_on:
+      db: { condition: service_healthy }
+    environment:
+      PGPASSWORD: ${DB_PASSWORD}
+      TZ: Africa/Addis_Ababa
+    volumes:
+      - ./backups:/backups
+    entrypoint: >
+      sh -c 'while true; do
+        f=/backups/school-$$(date +%Y-%m-%d_%H%M).sql.gz;
+        pg_dump -h db -U school school | gzip > "$$f" && echo "Backup written: $$f";
+        find /backups -name "school-*.sql.gz" -mtime +${BACKUP_KEEP_DAYS:-30} -delete;
+        sleep 86400;
+      done'
+
+volumes:
+  pgdata:

@@ -1,0 +1,37 @@
+@import "tailwindcss";
+@import "@fontsource-variable/inter";
+@import "@fontsource/noto-sans-ethiopic/400.css";
+@import "@fontsource/noto-sans-ethiopic/600.css";
+
+@theme {
+  --font-sans: "Inter Variable", "Noto Sans Ethiopic", ui-sans-serif, system-ui, sans-serif;
+  --color-background: #ffffff;
+  --color-foreground: #09090b;
+  --color-muted: #f4f4f5;
+  --color-muted-foreground: #71717a;
+  --color-border: #e4e4e7;
+  --color-input: #e4e4e7;
+  --color-sidebar: #fafafa;
+  --color-brand: var(--brand, #16a34a);
+  --color-brand-soft: color-mix(in srgb, var(--brand, #16a34a) 10%, white);
+  --color-brand-dark: color-mix(in srgb, var(--brand, #16a34a) 80%, black);
+  --color-success: #16a34a;
+  --color-warning: #d97706;
+  --color-danger: #dc2626;
+  --radius-lg: 0.625rem;
+}
+
+@layer base {
+  * { @apply border-border; }
+  html { -webkit-text-size-adjust: 100%; }
+  body { @apply bg-background text-foreground antialiased; font-feature-settings: "cv11", "ss01"; }
+  :focus-visible { outline: 2px solid var(--color-brand); outline-offset: 2px; }
+  input[type="number"]::-webkit-inner-spin-button { opacity: .4; }
+}
+
+@media print {
+  @page { size: A4; margin: 10mm; }
+  .no-print { display: none !important; }
+  body { background: #fff; }
+  * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}

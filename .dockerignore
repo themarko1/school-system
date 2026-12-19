@@ -1,0 +1,16 @@
+node_modules
+.next
+.env
+.env.*
+!.env.example
+!.env.production.example
+backups
+dist-scripts
+*.log
+.git
+.local
+.next-preview
+_old-demo
+printing_format_sample.png
+Start School System.bat
+README.md
