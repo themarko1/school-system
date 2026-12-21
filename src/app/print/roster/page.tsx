@@ -5,6 +5,7 @@ import { getSettings } from '@/lib/school';
 import { teacherScope } from '@/lib/academics';
 import { sectionResults } from '@/lib/results';
 import { PrintToolbar } from '../toolbar';
+import { FitWidth } from '@/components/fit-width';
 
 export const metadata = { title: 'Class roster' };
 
@@ -19,7 +20,7 @@ export default async function PrintRoster({ searchParams }: { searchParams: Prom
     <>
       <style>{'@media print { @page { size: A4 landscape; margin: 8mm } }'}</style>
       <PrintToolbar title={`Mark list · ${r.section.label} · Semester ${term}`} />
-      <div className="mx-auto my-8 w-fit bg-white p-8 text-[11px] shadow-sm print:m-0 print:p-0 print:shadow-none">
+      <div className="px-3 py-4 sm:py-8 print:p-0"><FitWidth><div className="w-fit bg-white p-8 text-[11px] shadow-sm print:m-0 print:p-0 print:shadow-none">
         <div className="mb-3 flex items-end justify-between"><div><div className="text-base font-semibold">{s.name}</div><div>Mark list — {r.section.label} — Semester {term}</div></div><div className="text-zinc-500">Pass mark {s.passMark}</div></div>
         <table className="border-collapse text-center">
           <thead className="bg-zinc-50"><tr><th className={c}>Rank</th><th className={`${c} text-left`}>Name</th><th className={c}>Sex</th>{r.subjects.map(x => <th key={x.id} className={c} title={x.name}>{x.code}</th>)}<th className={c}>Total</th><th className={c}>Average</th><th className={c}>Conduct</th></tr></thead>
@@ -28,7 +29,7 @@ export default async function PrintRoster({ searchParams }: { searchParams: Prom
             <td className={`${c} font-semibold`}>{x.total || ''}</td><td className={`${c} font-semibold`}>{x.average?.toFixed(2) ?? ''}</td><td className={c}>{x.conduct}</td></tr>)}</tbody>
         </table>
         <div className="mt-10 grid grid-cols-3 gap-10 text-center">{['Homeroom teacher', 'Unit leader', 'Director'].map(l => <div key={l}><div className="mb-1 border-t border-zinc-500" />{l}</div>)}</div>
-      </div>
+      </div></FitWidth></div>
     </>
   );
 }

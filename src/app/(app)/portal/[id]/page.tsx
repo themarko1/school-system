@@ -16,6 +16,7 @@ import { Card, CardHeader, Stat } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Table, THead, TBody, TR, TH, TD } from '@/components/ui/table';
 import { IdCardBack, IdCardFront } from '@/components/id-card';
+import { FitWidth } from '@/components/fit-width';
 
 export default async function Child({ params }: { params: Promise<{ id: string }> }) {
   const user = await requireUser(['PARENT']);
@@ -45,7 +46,7 @@ export default async function Child({ params }: { params: Promise<{ id: string }
           <Table><THead><TR><TH>Subject</TH><TH className="text-right">Mark</TH><TH className="text-right">Grade</TH></TR></THead>
             <TBody>{res.subjects.map(sub => { const v = me?.perSubject[sub.id] ?? null; return <TR key={sub.id}><TD>{sub.name}</TD><TD className="text-right tabular-nums">{v ?? '—'}</TD><TD className="text-right"><Badge tone={v === null ? 'neutral' : v >= s.passMark ? 'success' : 'danger'}>{letterGrade(v)}</Badge></TD></TR>; })}</TBody></Table></Card>}
         <div className="grid content-start gap-5">
-          {card && <Card><CardHeader title="Digital ID card" /><div className="flex flex-wrap justify-center gap-5 bg-sidebar p-5"><IdCardFront s={s} st={card} year={year} /><IdCardBack s={s} st={card} year={year} /></div></Card>}
+          {card && <Card><CardHeader title="Digital ID card" /><div className="grid gap-4 bg-sidebar p-3 sm:flex sm:flex-wrap sm:justify-center sm:gap-5 sm:p-5"><FitWidth className="sm:w-auto"><IdCardFront s={s} st={card} year={year} /></FitWidth><FitWidth className="sm:w-auto"><IdCardBack s={s} st={card} year={year} /></FitWidth></div></Card>}
           <Card><CardHeader title="Fees" description={`Pay at the school office, by telebirr, CBE Birr or bank deposit. Due on day ${s.dueDay} of each month.`} />
             <Table><TBody>{acc.rows.filter(r => r.status !== 'upcoming').slice(-6).map(r => <TR key={r.id}><TD>{r.description}</TD><TD className="text-right tabular-nums">{formatBirr(r.amount)}</TD><TD className="text-right"><Badge tone={r.status === 'paid' ? 'success' : r.status === 'overdue' ? 'danger' : 'warning'}>{r.status.charAt(0).toUpperCase() + r.status.slice(1)}</Badge></TD></TR>)}</TBody></Table>
             {pays.length > 0 && <div className="border-t p-4 text-sm"><div className="mb-2 font-medium">Receipts</div>{pays.filter(p => !p.voidedAt).map(p => <Link key={p.id} href={`/print/receipt/${p.id}`} target="_blank" className="flex justify-between py-1 hover:underline"><span>{p.receiptNo} · {formatEth(p.paidOn, 'short')} · {METHOD_LABEL[p.method]}</span><span className="tabular-nums">{formatBirr(p.amount)}</span></Link>)}</div>}

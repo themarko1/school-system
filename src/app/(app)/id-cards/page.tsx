@@ -1,6 +1,6 @@
 import { env } from '@/lib/env';
 import Link from 'next/link';
-import { Printer } from 'lucide-react';
+import { Download, Printer } from 'lucide-react';
 import { requireUser } from '@/lib/auth';
 import { ACCESS } from '@/lib/permissions';
 import { getCurrentYear, getSettings } from '@/lib/school';
@@ -12,6 +12,7 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { FilterSelect } from '@/components/auto-submit';
 import { IdCardBack, IdCardFront } from '@/components/id-card';
+import { FitWidth } from '@/components/fit-width';
 
 export const metadata = { title: 'ID cards' };
 
@@ -23,20 +24,23 @@ export default async function IdCardsPage({ searchParams }: { searchParams: Prom
   const noPhoto = list.filter(x => !x.photoV).length;
   return (
     <>
-      <PageHeader title="ID cards" description="Print signed QR student ID cards for a whole class, on A4 sheets or a PVC card printer."
-        actions={sectionId && list.length ? <Button asChild><Link href={`/print/id-cards?section=${sectionId}`} target="_blank"><Printer />Print {list.length} cards</Link></Button> : undefined} />
+      <PageHeader title="ID cards" description="Print signed QR student ID cards for a whole class on your Epson (A4 PVC sheet, 5 per sheet), or download the A4 sheets as PNG."
+        actions={sectionId && list.length ? <>
+          <Button variant="outline" asChild><Link href={`/print/id-cards?section=${sectionId}&then=png`}><Download />Download PNG</Link></Button>
+          <Button asChild><Link href={`/print/id-cards?section=${sectionId}&then=print`}><Printer />Print {list.length} cards</Link></Button>
+        </> : undefined} />
       <Card>
         <div className="flex flex-wrap items-center gap-3 border-b p-3">
           <FilterSelect param="section" value={sectionId ? String(sectionId) : ''} options={secs.map(x => ({ value: String(x.id), label: `${x.label} (${x.count})` }))} placeholder={secs.length ? undefined : 'No classes'} />
           {noPhoto > 0 && <Badge tone="warning">{noPhoto} without photo</Badge>}
-          <span className="ml-auto text-xs text-muted-foreground">QR codes point to {env.appUrl} — set APP_URL before printing.</span>
+          <span className="text-xs text-muted-foreground sm:ml-auto">QR codes point to {env.appUrl} — set APP_URL before printing.</span>
         </div>
         {!year || !list.length ? <Empty title="No students in this class" description="Choose another class, or register students first." /> : (
-          <div className="grid justify-center gap-5 overflow-x-auto bg-sidebar p-6">
-            {list.slice(0, 3).map(st => <div key={st.id} className="flex gap-[6mm]"><IdCardFront s={s} st={st} year={year} /><IdCardBack s={s} st={st} year={year} /></div>)}
+          <div className="grid gap-5 bg-sidebar p-3 sm:p-6">
+            {list.slice(0, 3).map(st => <FitWidth key={st.id}><div className="flex flex-col gap-[3mm] sm:flex-row sm:gap-[6mm]"><IdCardFront s={s} st={st} year={year} /><IdCardBack s={s} st={st} year={year} /></div></FitWidth>)}
           </div>
         )}
-        {list.length > 3 && <p className="border-t px-4 py-3 text-xs text-muted-foreground">Showing 3 of {list.length}. All cards are included when you print — 5 students per A4 page, front and back side by side.</p>}
+        {list.length > 3 && <p className="border-t px-4 py-3 text-xs text-muted-foreground">Showing 3 of {list.length}. All cards are included when you print — 5 students per A4 sheet, front and back side by side.</p>}
       </Card>
       {noPhoto > 0 && (
         <Card className="mt-5"><CardHeader title="Students without a photo" description="Open each student, choose Edit info, and upload or take a photo before the final print." />

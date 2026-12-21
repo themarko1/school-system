@@ -27,7 +27,7 @@ export default async function ReceiptPage({ params }: { params: Promise<{ id: st
   return (
     <>
       <PrintToolbar title={`Receipt ${p.p.receiptNo}`} />
-      <div className="mx-auto my-8 w-[80mm] bg-white p-6 text-[12px] shadow-sm print:my-0 print:shadow-none">
+      <div className="mx-auto my-4 w-[80mm] max-w-[calc(100vw-1.5rem)] bg-white p-5 sm:my-8 sm:p-6 print:max-w-none text-[12px] shadow-sm print:my-0 print:shadow-none">
         <div className="text-center"><div className="text-sm font-semibold">{s.name}</div>{s.nameAm && <div>{s.nameAm}</div>}<div className="text-zinc-500">{s.address}{s.phone ? ` · ${s.phone}` : ''}</div>
           <div className="mt-3 font-semibold tracking-wide">OFFICIAL RECEIPT</div><div className="font-mono">{p.p.receiptNo}</div>
           {p.p.voidedAt && <div className="mt-2 rounded bg-red-50 py-1 font-semibold text-red-700">VOID — {p.p.voidReason}</div>}</div>

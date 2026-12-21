@@ -6,9 +6,9 @@ export function Card({ className, ...props }: React.ComponentProps<'div'>) {
 }
 export function CardHeader({ className, title, description, icon, action }: { className?: string; title: React.ReactNode; description?: React.ReactNode; icon?: React.ReactNode; action?: React.ReactNode }) {
   return (
-    <div className={cn('flex items-start gap-3 border-b px-5 py-4', className)}>
+    <div className={cn('flex flex-wrap items-start gap-3 border-b px-4 py-4 sm:px-5', className)}>
       {icon && <span className="mt-0.5 text-muted-foreground [&_svg]:size-4">{icon}</span>}
-      <div className="min-w-0 flex-1"><h3 className="text-sm font-semibold">{title}</h3>{description && <p className="mt-0.5 text-xs text-muted-foreground">{description}</p>}</div>
+      <div className="min-w-[min(100%,12rem)] flex-1"><h3 className="text-sm font-semibold">{title}</h3>{description && <p className="mt-0.5 text-xs text-muted-foreground">{description}</p>}</div>
       {action}
     </div>
   );

@@ -19,7 +19,7 @@ export default async function FeeSettings() {
       <div className="mx-5 mt-5 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">In Addis Ababa, fees must be announced at the start of the year and increases agreed with parents. Saving updates every student's unpaid fees; anything already paid is never changed.</div>
       <ActionForm action={saveFeesAction} submit="Save fees">
         <div className="p-5">
-          <div className="grid grid-cols-[1fr_160px_160px] gap-x-4 gap-y-2 text-sm">
+          <div className="grid grid-cols-[minmax(4.5rem,1fr)_minmax(0,160px)_minmax(0,160px)] gap-x-2 sm:gap-x-4 gap-y-2 text-sm">
             <div className="text-xs font-medium text-muted-foreground">Grade</div><div className="text-xs font-medium text-muted-foreground">Monthly tuition</div><div className="text-xs font-medium text-muted-foreground">Registration (yearly)</div>
             {grades.map(g => { const f = fm.get(g.id); return (
               <div key={g.id} className="contents"><div className="self-center font-medium">{g.name}</div>

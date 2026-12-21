@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { and, desc, eq, gte, lte } from 'drizzle-orm';
-import { Pencil, Printer, Wallet } from 'lucide-react';
+import { Download, Pencil, Printer, Wallet } from 'lucide-react';
 import { db } from '@/db';
 import { attendance, gradeLevels, payments, sections, students, users } from '@/db/schema';
 import { requireUser } from '@/lib/auth';
@@ -20,6 +20,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Table, THead, TBody, TR, TH, TD } from '@/components/ui/table';
 import { IdCardBack, IdCardFront } from '@/components/id-card';
+import { FitWidth } from '@/components/fit-width';
 import { ParentAccessButton, StatusSelect } from './client-bits';
 
 const STATUS_TONE = { ACTIVE: 'success', TRANSFERRED: 'neutral', WITHDRAWN: 'danger', GRADUATED: 'info' } as const;
@@ -54,7 +55,7 @@ export default async function StudentPage({ params, searchParams }: { params: Pr
           <div className="flex flex-wrap gap-2">
             {edit && <StatusSelect id={id} status={s.status} />}
             {edit && <Button variant="outline" size="sm" asChild><Link href={`/students/${id}/edit`}><Pencil />Edit info</Link></Button>}
-            {can(user.role, 'idCards') && <Button variant="outline" size="sm" asChild><Link href={`/print/id-cards?ids=${id}`} target="_blank"><Printer />Print ID card</Link></Button>}
+            {can(user.role, 'idCards') && <Button variant="outline" size="sm" asChild><Link href={`/print/id-cards?ids=${id}&then=print`}><Printer />Print ID card</Link></Button>}
             {can(user.role, 'fees') && <Button size="sm" asChild><Link href={`/fees/collect?student=${id}`}><Wallet />Collect fee</Link></Button>}
           </div>
         </div>
@@ -160,7 +161,7 @@ async function CardTab({ id, year }: { id: string; year: { ecYear: number; endsO
   const [st] = await cardStudents({ ids: [id] }); const s = await getSettings();
   if (!st) return <Card><Empty title="Only active students get ID cards" /></Card>;
   return (
-    <Card><CardHeader title="Student ID card" description="Standard CR80 size. The QR code opens a verification page; the barcode works with USB scanners." action={<Button size="sm" asChild><Link href={`/print/id-cards?ids=${id}`} target="_blank"><Printer />Print</Link></Button>} />
-      <CardContent className="flex flex-wrap justify-center gap-6 bg-sidebar"><IdCardFront s={s} st={st} year={year} /><IdCardBack s={s} st={st} year={year} /></CardContent></Card>
+    <Card><CardHeader title="Student ID card" description="Standard CR80 size. The QR code opens a verification page; the barcode works with USB scanners." action={<div className="flex gap-2"><Button size="sm" variant="outline" asChild><Link href={`/print/id-cards?ids=${id}&then=png`}><Download />PNG</Link></Button><Button size="sm" asChild><Link href={`/print/id-cards?ids=${id}&then=print`}><Printer />Print</Link></Button></div>} />
+      <CardContent className="grid gap-4 bg-sidebar p-3 sm:flex sm:flex-wrap sm:justify-center sm:gap-6 sm:p-5"><FitWidth className="sm:w-auto"><IdCardFront s={s} st={st} year={year} /></FitWidth><FitWidth className="sm:w-auto"><IdCardBack s={s} st={st} year={year} /></FitWidth></CardContent></Card>
   );
 }

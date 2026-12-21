@@ -22,7 +22,7 @@ export default async function TeachingSettings({ searchParams }: { searchParams:
       <CardHeader title="Who teaches what" description="Teachers can only enter marks for the subjects assigned to them here." action={<FilterSelect param="section" value={String(sectionId)} options={secs.map(s => ({ value: String(s.id), label: s.label }))} />} />
       {teachers.length === 0 ? <Empty title="No teachers yet" description="Add teachers in Users first." /> : (
         <div className="divide-y">{subs.map(s => (
-          <div key={s.id} className="flex items-center justify-between gap-4 px-5 py-2.5"><span className="text-sm">{s.name}</span>
+          <div key={s.id} className="flex flex-col gap-1.5 px-4 py-2.5 sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:px-5"><span className="text-sm">{s.name}</span>
             <AssignSelect sectionId={sectionId} subjectId={s.id} value={map.get(s.id) ?? ''} teachers={teachers.map(t => ({ ...t, load: load.get(t.id) ?? 0 }))} /></div>
         ))}</div>
       )}
