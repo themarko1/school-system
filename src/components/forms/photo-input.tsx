@@ -4,13 +4,14 @@ import { Camera, Upload } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent } from '@/components/ui/dialog';
 
-/** Centre-crops to 3:4, 360×480 JPEG, and puts the result in a hidden file input named `photo`. */
+/** Centre-crops to 3:4, 720×960 JPEG (sharp enough for 600 dpi card printing), and puts the result in a hidden file input named `photo`. */
 async function cropToBlob(src: CanvasImageSource, w: number, h: number): Promise<Blob> {
-  const tw = 360, th = 480, r = 3 / 4; let sw = w, sh = h, sx = 0, sy = 0;
+  const tw = 720, th = 960, r = 3 / 4; let sw = w, sh = h, sx = 0, sy = 0;
   if (w / h > r) { sw = h * r; sx = (w - sw) / 2; } else { sh = w / r; sy = (h - sh) / 3; }
   const c = document.createElement('canvas'); c.width = tw; c.height = th;
-  c.getContext('2d')!.drawImage(src, sx, sy, sw, sh, 0, 0, tw, th);
-  return new Promise((res, rej) => c.toBlob(b => (b ? res(b) : rej(new Error('Could not process image'))), 'image/jpeg', 0.85));
+  const g = c.getContext('2d')!; g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
+  g.drawImage(src, sx, sy, sw, sh, 0, 0, tw, th);
+  return new Promise((res, rej) => c.toBlob(b => (b ? res(b) : rej(new Error('Could not process image'))), 'image/jpeg', 0.9));
 }
 
 export function PhotoInput({ initialUrl }: { initialUrl?: string }) {

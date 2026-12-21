@@ -20,7 +20,7 @@ const cap = (s: string) => s.replace(/\s+/g, ' ').replace(/(^|\s)\p{Ll}/gu, m =>
 async function readPhoto(f: FormData): Promise<{ data: Buffer; mime: string } | null | 'bad'> {
   const file = f.get('photo');
   if (!(file instanceof File) || file.size === 0) return null;
-  if (file.size > 600_000 || !['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) return 'bad';
+  if (file.size > 1_000_000 || !['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) return 'bad';
   return { data: Buffer.from(await file.arrayBuffer()), mime: file.type };
 }
 
@@ -40,7 +40,7 @@ export async function saveStudentAction(_: ActionState, f: FormData): Promise<Ac
   const altRaw = str(f, 'guardianAltPhone'); const gAlt = altRaw ? normalizePhone(altRaw) : '';
   if (gAlt === null) errs.guardianAltPhone = 'Not a valid phone number';
   const discountPct = Math.min(100, Math.max(0, int(f, 'discountPct')));
-  const photo = await readPhoto(f); if (photo === 'bad') errs.photo = 'Photo must be a JPEG/PNG under 600 KB';
+  const photo = await readPhoto(f); if (photo === 'bad') errs.photo = 'Photo must be a JPEG/PNG under 1 MB';
   if (Object.keys(errs).length) return { error: 'Please fix the highlighted fields.', fieldErrors: errs };
 
   const [sec] = await db.select({ id: sections.id, yearId: sections.academicYearId, capacity: sections.capacity }).from(sections).where(eq(sections.id, sectionId));
