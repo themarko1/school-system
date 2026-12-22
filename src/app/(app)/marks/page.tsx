@@ -5,6 +5,7 @@ import { requireUser } from '@/lib/auth';
 import { ACCESS } from '@/lib/permissions';
 import { componentsForYear, listSections, subjectsForSection, teacherScope } from '@/lib/academics';
 import { getCurrentYear, getSettings, termOf } from '@/lib/school';
+import { release } from '@/lib/releases';
 import { todayISO } from '@/lib/ethiopian';
 import { PageHeader, Empty } from '@/components/page-header';
 import { Card } from '@/components/ui/card';
@@ -24,9 +25,10 @@ export default async function MarksPage({ searchParams }: { searchParams: Promis
   const subjectId = subs.some(s => s.id === Number(sp.subject)) ? Number(sp.subject) : subs[0]?.id;
   const term = (sp.term === '1' || sp.term === '2' ? Number(sp.term) : year ? termOf(year, todayISO()) : 1) as 1 | 2;
   if (!year || !sectionId || !subjectId) return <><PageHeader title="Mark entry" /><Card><Empty title={user.role === 'TEACHER' ? 'No classes assigned to you' : 'No classes yet'} description={user.role === 'TEACHER' ? 'Ask the administrator to assign your subjects in Settings → Teaching.' : 'Create classes and subjects in Settings first.'} /></Card></>;
+  const rel = await release(sectionId, term);
   const comps = await componentsForYear(year.id);
   const roster = await db.select({ id: students.id, first: students.firstName, father: students.fatherName, grand: students.grandfatherName, no: students.studentNo }).from(students).where(and(eq(students.sectionId, sectionId), eq(students.status, 'ACTIVE'))).orderBy(asc(students.firstName), asc(students.fatherName));
-  const existing = roster.length ? await db.select().from(marks).where(and(eq(marks.subjectId, subjectId), eq(marks.term, term), inArray(marks.studentId, roster.map(r => r.id)))) : [];
+  const existing = roster.length ? await db.select().from(marks).where(and(eq(marks.subjectId, subjectId), eq(marks.term, term), inArray(marks.componentId, comps.map(c => c.id).concat(0)), inArray(marks.studentId, roster.map(r => r.id)))) : [];
   const [teacher] = await db.select({ name: users.name }).from(teachingAssignments).innerJoin(users, eq(users.id, teachingAssignments.teacherId)).where(and(eq(teachingAssignments.sectionId, sectionId), eq(teachingAssignments.subjectId, subjectId)));
   const key = (s: string, c: number) => `${s}|${c}`; const m = new Map(existing.map(e => [key(e.studentId, e.componentId), Number(e.score)]));
   return (
@@ -38,8 +40,9 @@ export default async function MarksPage({ searchParams }: { searchParams: Promis
           <FilterSelect param="subject" value={String(subjectId)} options={subs.map(s => ({ value: String(s.id), label: s.name }))} />
           <FilterSelect param="term" value={String(term)} options={[{ value: '1', label: 'Semester 1' }, { value: '2', label: 'Semester 2' }]} />
         </div>
+        {rel.locked && <p className="border-b bg-sky-50 px-4 py-2 text-sm text-sky-800">These marks are locked because the results are final. An administrator or the registrar can unlock them on the Report cards page.</p>}
         {roster.length === 0 ? <Empty title="No students in this class" /> :
-          <MarksGrid key={`${sectionId}-${subjectId}-${term}`} sectionId={sectionId} subjectId={subjectId} term={term} passMark={settings.passMark} comps={comps.map(c => ({ id: c.id, label: c.label, maxScore: c.maxScore }))}
+          <MarksGrid readOnly={rel.locked} key={`${sectionId}-${subjectId}-${term}`} sectionId={sectionId} subjectId={subjectId} term={term} passMark={settings.passMark} comps={comps.map(c => ({ id: c.id, label: c.label, maxScore: c.maxScore }))}
             rows={roster.map(r => ({ id: r.id, name: `${r.first} ${r.father} ${r.grand}`, studentNo: r.no, scores: comps.map(c => m.get(key(r.id, c.id)) ?? null) }))} />}
       </Card>
     </>

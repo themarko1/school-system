@@ -1,7 +1,9 @@
 import 'server-only';
-import { and, asc, eq, inArray, sql } from 'drizzle-orm';
+import { promotion, rankRows } from './grading';
+export { promotion, rankRows };
+import { and, asc, eq, inArray, ne, sql } from 'drizzle-orm';
 import { db } from '@/db';
-import { conductGrades, marks, students } from '@/db/schema';
+import { conductGrades, enrollments, marks, students } from '@/db/schema';
 import { componentsForYear, getSection, subjectsForSection } from './academics';
 
 export type ResultRow = {
@@ -17,10 +19,11 @@ export async function sectionResults(sectionId: number, term: 1 | 2, passMark = 
   const section = await getSection(sectionId); if (!section) throw new Error('Section not found');
   const subs = await subjectsForSection(sectionId); const comps = await componentsForYear(section.academicYearId);
   const roster = await db.select({ id: students.id, studentNo: students.studentNo, firstName: students.firstName, fatherName: students.fatherName, grandfatherName: students.grandfatherName, sex: students.sex })
-    .from(students).where(and(eq(students.sectionId, sectionId), eq(students.status, 'ACTIVE'))).orderBy(asc(students.firstName), asc(students.fatherName));
+    .from(enrollments).innerJoin(students, eq(students.id, enrollments.studentId)).where(and(eq(enrollments.sectionId, sectionId), ne(enrollments.outcome, 'LEFT'))).orderBy(asc(students.firstName), asc(students.fatherName));
   const ids = roster.map(r => r.id);
-  const ms = ids.length ? await db.select({ studentId: marks.studentId, subjectId: marks.subjectId, componentId: marks.componentId, score: marks.score })
-    .from(marks).where(and(inArray(marks.studentId, ids), eq(marks.term, term), eq(marks.sectionId, sectionId))) : [];
+  // matched by assessment (one set per year), not by class, so marks follow a student who changes class during the year
+  const ms = ids.length && comps.length ? await db.select({ studentId: marks.studentId, subjectId: marks.subjectId, componentId: marks.componentId, score: marks.score })
+    .from(marks).where(and(inArray(marks.studentId, ids), eq(marks.term, term), inArray(marks.componentId, comps.map(c => c.id)))) : [];
   const cg = ids.length ? await db.select().from(conductGrades).where(and(inArray(conductGrades.studentId, ids), eq(conductGrades.academicYearId, section.academicYearId), eq(conductGrades.term, term))) : [];
   const conduct = new Map(cg.map(c => [c.studentId, c.grade]));
   const by = new Map<string, Map<number, number[]>>();
@@ -37,11 +40,6 @@ export async function sectionResults(sectionId: number, term: 1 | 2, passMark = 
   return { section, subjects: subs, components: comps, rows, ranked: rows.filter(r => r.rank !== null).length };
 }
 
-export function rankRows<T extends { average: number | null; rank: number | null }>(rows: T[]) {
-  const sorted = rows.filter(r => r.average !== null).sort((a, b) => b.average! - a.average!);
-  sorted.forEach((r, i) => { r.rank = i > 0 && sorted[i - 1].average === r.average ? sorted[i - 1].rank : i + 1; });
-}
-
 /** Full-year averages: mean of the two term averages per subject. */
 export async function yearResults(sectionId: number, passMark = 50) {
   const [t1, t2] = await Promise.all([sectionResults(sectionId, 1, passMark), sectionResults(sectionId, 2, passMark)]);
@@ -54,13 +52,6 @@ export async function yearResults(sectionId: number, passMark = 50) {
   });
   rankRows(rows);
   return { ...t1, rows, term1: t1, term2: t2 };
-}
-
-export function promotion(avg: number | null, failed: number, passMark: number, maxFails: number) {
-  if (avg === null) return { label: 'Pending', tone: 'neutral' as const };
-  if (avg >= passMark && failed <= maxFails) return { label: 'Promoted', tone: 'success' as const };
-  if (avg >= passMark) return { label: 'Supplementary exam', tone: 'warning' as const };
-  return { label: 'Not promoted', tone: 'danger' as const };
 }
 
 export async function markCountForSectionSubject(sectionId: number, subjectId: number, term: number) {

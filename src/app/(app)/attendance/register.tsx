@@ -1,10 +1,12 @@
 'use client';
+import { unwrap } from '@/lib/safe';
 import { useState, useTransition } from 'react';
 import { toast } from 'sonner';
 import { Check } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Table, THead, TBody, TR, TH, TD } from '@/components/ui/table';
+import { useUnsavedWarning } from '@/components/forms/use-unsaved';
 import { cn } from '@/lib/utils';
 import { saveAttendanceAction } from './actions';
 
@@ -16,6 +18,7 @@ const ON = { P: 'bg-green-600 border-green-600 text-white', L: 'bg-amber-500 bor
 export function Register({ sectionId, date, rows, readOnly }: { sectionId: number; date: string; rows: Row[]; readOnly?: boolean }) {
   const [state, setState] = useState<Record<string, S>>(() => Object.fromEntries(rows.map(r => [r.id, r.status])));
   const [dirty, setDirty] = useState(false); const [pending, start] = useTransition();
+  useUnsavedWarning(dirty);
   const set = (id: string, v: S) => { setState(s => ({ ...s, [id]: s[id] === v ? '' : v })); setDirty(true); };
   const c = { P: 0, L: 0, A: 0, E: 0, '': 0 } as Record<S, number>; Object.values(state).forEach(v => c[v]++);
   return (
@@ -44,7 +47,7 @@ export function Register({ sectionId, date, rows, readOnly }: { sectionId: numbe
         <div className="flex items-center justify-end gap-3 border-t bg-sidebar px-4 py-3">
           {dirty && <span className="text-sm text-amber-700">Unsaved changes</span>}
           <Button disabled={pending || !dirty} onClick={() => start(async () => {
-            try { const r = await saveAttendanceAction(sectionId, date, Object.entries(state).map(([studentId, status]) => ({ studentId, status }))); toast.success(`Register saved (${r.saved} students)`); setDirty(false); }
+            try { const r = await unwrap(saveAttendanceAction(sectionId, date, Object.entries(state).map(([studentId, status]) => ({ studentId, status })))); toast.success(`Register saved (${r.saved} students)`); setDirty(false); }
             catch (e) { toast.error(e instanceof Error ? e.message : 'Could not save'); }
           })}>{pending ? 'Saving…' : 'Save register'}</Button>
         </div>

@@ -3,6 +3,7 @@ import { db } from '@/db';
 import { academicYears } from '@/db/schema';
 import { getCurrentYear } from '@/lib/school';
 import { componentsForYear } from '@/lib/academics';
+import { yearSwitchPreview } from '@/lib/enrollment';
 import { formatEth } from '@/lib/ethiopian';
 import { Card, CardHeader } from '@/components/ui/card';
 import { Field } from '@/components/ui/input';
@@ -17,6 +18,7 @@ export const metadata = { title: 'Academic year' };
 export default async function YearSettings() {
   const year = await getCurrentYear(); const years = await db.select().from(academicYears).orderBy(asc(academicYears.ecYear));
   if (!year) return null;
+  const previews = new Map(await Promise.all(years.filter(y => !y.isCurrent).map(async y => [y.id, await yearSwitchPreview(y.id)] as const)));
   const comps = await componentsForYear(year.id);
   return (
     <div className="grid gap-5">
@@ -40,9 +42,9 @@ export default async function YearSettings() {
         <CardHeader title="All academic years" action={<YearButtons next={Math.max(...years.map(y => y.ecYear)) + 1} />} />
         <div className="divide-y">{years.map(y => (
           <div key={y.id} className="flex items-center gap-3 px-5 py-3 text-sm"><span className="font-medium">{y.ecYear} E.C.</span><span className="text-muted-foreground">{formatEth(y.startsOn)} – {formatEth(y.endsOn)}</span>
-            <span className="ml-auto">{y.isCurrent ? <Badge tone="success">Current</Badge> : <YearButtons setCurrent={y.id} />}</span></div>
+            <span className="ml-auto">{y.isCurrent ? <Badge tone="success">Current</Badge> : <YearButtons setCurrent={y.id} label={`${y.ecYear} E.C.`} preview={previews.get(y.id)} />}</span></div>
         ))}</div>
-        <p className="border-t px-5 py-3 text-xs text-muted-foreground">Starting a new year copies the assessment setup and fees. Then create the new classes and move students into them.</p>
+        <p className="border-t px-5 py-3 text-xs text-muted-foreground">At the end of the year: start the new year (classes, assessments and fees are copied), place students in Year-end promotion, then make the new year current. Unpaid fees stay on each student’s account.</p>
       </Card>
     </div>
   );

@@ -1,3 +1,4 @@
+import { idParam } from '@/lib/params';
 import { env } from '@/lib/env';
 import Link from 'next/link';
 import { Download, Printer } from 'lucide-react';
@@ -19,7 +20,7 @@ export const metadata = { title: 'ID cards' };
 export default async function IdCardsPage({ searchParams }: { searchParams: Promise<{ section?: string }> }) {
   await requireUser(ACCESS.idCards);
   const sp = await searchParams; const [secs, year, s] = await Promise.all([sectionsWithCounts(), getCurrentYear(), getSettings()]);
-  const sectionId = Number(sp.section) || secs.find(x => x.count > 0)?.id;
+  const sectionId = idParam(sp.section) || secs.find(x => x.count > 0)?.id;
   const list = sectionId ? await cardStudents({ sectionId }) : [];
   const noPhoto = list.filter(x => !x.photoV).length;
   return (

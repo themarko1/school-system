@@ -1,4 +1,5 @@
 'use client';
+import { unwrap } from '@/lib/safe';
 import { useEffect, useState, useTransition } from 'react';
 import { useFormAction } from '@/components/forms/use-form-action';
 import { toast } from 'sonner';
@@ -53,7 +54,7 @@ export function ClassesClient({ sections, grades, teachers }: { sections: Sec[];
             <TR key={s.id}><TD className="font-medium">{s.gradeName} {s.name}</TD><TD>{s.stream || '—'}</TD><TD>{s.room || '—'}</TD><TD>{s.homeroomName ?? <span className="text-muted-foreground">Not set</span>}</TD>
               <TD className="text-right tabular-nums">{s.count} / {s.capacity}</TD>
               <TD className="text-right"><Button variant="ghost" size="icon" aria-label="Edit" onClick={() => setEdit(s)}><Pencil /></Button>
-                <Button variant="ghost" size="icon" aria-label="Delete" disabled={pending} onClick={() => confirm(`Delete ${s.gradeName} ${s.name}?`) && start(async () => { try { await deleteSectionAction(s.id); toast.success('Deleted'); } catch (e) { toast.error(e instanceof Error ? e.message : 'Failed'); } })}><Trash2 /></Button></TD></TR>
+                <Button variant="ghost" size="icon" aria-label="Delete" disabled={pending} onClick={() => confirm(`Delete ${s.gradeName} ${s.name}?`) && start(async () => { try { await unwrap(deleteSectionAction(s.id)); toast.success('Deleted'); } catch (e) { toast.error(e instanceof Error ? e.message : 'Failed'); } })}><Trash2 /></Button></TD></TR>
           ))}</TBody></Table>
       )}
       {edit && <SectionDialog open onClose={() => setEdit(null)} sec={edit === 'new' ? undefined : edit} grades={grades} teachers={teachers} />}
@@ -63,7 +64,7 @@ export function ClassesClient({ sections, grades, teachers }: { sections: Sec[];
             <label key={g.id} className="flex items-center justify-between gap-2 rounded-md border px-3 py-2 text-sm">{g.name}<Input type="number" min={0} max={10} value={counts[g.id] ?? 0} onChange={e => setCounts({ ...counts, [g.id]: Number(e.target.value) })} className="h-8 w-16" /></label>
           ))}</div>
           <div className="flex justify-end gap-2"><Button variant="outline" onClick={() => setBulk(false)}>Cancel</Button>
-            <Button disabled={pending} onClick={() => start(async () => { const n = await bulkSectionsAction(counts); toast.success(`${n} sections created`); setBulk(false); })}>Create sections</Button></div>
+            <Button disabled={pending} onClick={() => start(async () => { try { const n = await unwrap(bulkSectionsAction(counts)); toast.success(`${n} sections created`); setBulk(false); } catch (e) { toast.error((e as Error).message); } })}>Create sections</Button></div>
         </DialogContent>
       </Dialog>
     </>

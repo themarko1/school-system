@@ -5,6 +5,7 @@ export function cn(...inputs: ClassValue[]) { return twMerge(clsx(inputs)); }
 
 export const formatBirr = (cents: number, opts: { decimals?: boolean } = {}) =>
   'ETB ' + (cents / 100).toLocaleString('en-US', { minimumFractionDigits: opts.decimals ? 2 : 0, maximumFractionDigits: opts.decimals ? 2 : 0 });
+export const plural = (n: number, one: string, many = one + 's') => `${n.toLocaleString('en-US')} ${n === 1 ? one : many}`;
 export const toCents = (birr: number | string) => Math.round(Number(birr) * 100);
 
 export const fullName = (s: { firstName: string; fatherName: string; grandfatherName: string }) => `${s.firstName} ${s.fatherName} ${s.grandfatherName}`;

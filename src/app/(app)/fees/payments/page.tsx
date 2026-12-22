@@ -1,3 +1,4 @@
+import { dayParam } from '@/lib/params';
 import Link from 'next/link';
 import { and, desc, eq, gte, isNull, lte, sql, type SQL } from 'drizzle-orm';
 import { Download } from 'lucide-react';
@@ -22,10 +23,9 @@ export const metadata = { title: 'Payments' };
 export default async function PaymentsPage({ searchParams }: { searchParams: Promise<{ from?: string; to?: string; method?: string }> }) {
   const user = await requireUser(ACCESS.fees);
   const sp = await searchParams; const today = todayISO(); const e = toEth(today);
-  const iso = (v?: string) => (v && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : null);
-  const from = iso(sp.from) ?? toISO(e.year, e.month, 1), to = iso(sp.to) ?? today;
+  const from = dayParam(sp.from) ?? toISO(e.year, e.month, 1), to = dayParam(sp.to) ?? today;
   const w: SQL[] = [gte(payments.paidOn, from), lte(payments.paidOn, to)];
-  if (sp.method && sp.method in METHOD_LABEL) w.push(eq(payments.method, sp.method as 'CASH'));
+  if (sp.method && Object.hasOwn(METHOD_LABEL, sp.method)) w.push(eq(payments.method, sp.method as 'CASH'));
   const rows = await db.select({ p: payments, f: students.firstName, fa: students.fatherName, no: students.studentNo, sid: students.id, cashier: users.name }).from(payments)
     .innerJoin(students, eq(students.id, payments.studentId)).leftJoin(users, eq(users.id, payments.receivedBy)).where(and(...w)).orderBy(desc(payments.createdAt)).limit(500);
   const [tot] = await db.select({ n: sql<number>`count(*)::int`, t: sql<number>`coalesce(sum(${payments.amount}),0)::bigint` }).from(payments).where(and(...w, isNull(payments.voidedAt)));
@@ -44,7 +44,7 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Pro
                 <TD><Link href={`/students/${r.sid}?tab=fees`} className="hover:underline">{r.f} {r.fa}</Link><div className="text-xs text-muted-foreground">{r.no}</div></TD>
                 <TD>{METHOD_LABEL[r.p.method]}</TD><TD className="font-mono text-xs">{r.p.reference || '—'}</TD><TD className="text-sm">{r.cashier ?? '—'}</TD>
                 <TD className="text-right font-medium tabular-nums">{formatBirr(r.p.amount)}{r.p.voidedAt && <Badge tone="danger" className="ml-2" title={r.p.voidReason ?? ''}>Void</Badge>}</TD>
-                <TD className="whitespace-nowrap text-right"><Button variant="ghost" size="sm" asChild><Link href={`/print/receipt/${r.p.id}`} target="_blank">Receipt</Link></Button>{can(user.role, 'feesVoid') && !r.p.voidedAt && <VoidButton id={r.p.id} receiptNo={r.p.receiptNo} />}</TD>
+                <TD className="whitespace-nowrap text-right"><Button variant="ghost" size="sm" asChild><Link prefetch={false} href={`/print/receipt/${r.p.id}`} target="_blank">Receipt</Link></Button>{can(user.role, 'feesVoid') && !r.p.voidedAt && <VoidButton id={r.p.id} receiptNo={r.p.receiptNo} />}</TD>
               </TR>
             ))}</TBody></Table>
         )}

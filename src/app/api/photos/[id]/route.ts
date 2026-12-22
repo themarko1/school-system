@@ -16,9 +16,9 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
   let ok = !!sig && sig === photoSig(id, String(s.updated?.getTime() ?? 0));
   if (!ok) {
     const u = await getCurrentUser();
-    ok = !!u && (u.role !== 'PARENT' || (await parentCanSee(u, id)));
+    ok = !!u && !u.mustChangePassword && (u.role !== 'PARENT' || (await parentCanSee(u, id)));
   }
   if (!ok) return new Response('Forbidden', { status: 403 });
   if (!s.photo) return new Response(PLACEHOLDER(s.sex), { headers: { 'Content-Type': 'image/svg+xml', 'Cache-Control': 'private, max-age=300' } });
-  return new Response(new Uint8Array(s.photo), { headers: { 'Content-Type': s.mime ?? 'image/jpeg', 'Cache-Control': 'private, max-age=86400' } });
+  return new Response(new Uint8Array(s.photo), { headers: { 'Content-Type': s.mime ?? 'image/jpeg', 'Cache-Control': 'private, max-age=86400', 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; sandbox" } });
 }

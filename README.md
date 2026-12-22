@@ -12,15 +12,19 @@ It covers admissions, **signed QR student ID cards**, gate scanning, attendance,
 
 | Module | What it does |
 |---|---|
-| **Students & admission** | Three-part names in English and Amharic, Ethiopian-calendar date of birth, Fayda ID, photo upload or webcam capture (cropped to 3×4), guardian matched by phone so siblings share one record, transport, discounts, status (active / transferred / withdrawn / graduated), CSV export |
-| **ID cards** | CR80 cards with a signed QR code (links to a public verification page), a Code 39 barcode for USB scanners, emergency contact, medical note and director signature. Prints on A4 sheets (8 per page, backs mirrored for double-sided printing) or one card per page for PVC card printers |
+| **Students & admission** | Three-part names in English and Amharic, Ethiopian-calendar date of birth, Fayda ID, photo upload or webcam capture (cropped to 3×4), guardian matched by phone so siblings share one record, transport, discounts, status (active / transferred / withdrawn / graduated), CSV export, bulk registration from Excel, history of every school year |
+| **ID cards** | CR80 cards with a signed QR code (links to a public verification page), a Code 39 barcode for USB scanners, emergency contact, medical note and director signature. Prints 5 cards per A4 sheet, one per row with front and back side by side, for A4 PVC sheets that are laminated afterwards. Also downloads print-quality A4 PNG files, normal or mirrored |
 | **Gate scanner** | Phone or laptop camera, USB barcode gun, or typed number. Check-in, check-out and verify-only modes. Detects forged or expired cards. Arrivals after the late time are marked late automatically, and fee arrears are flagged |
 | **Attendance** | Daily register per class (present / late / absent / permission), filled in automatically from gate scans; teachers can correct it |
-| **Mark entry** | Continuous-assessment components set by the school (default: 4 tests, assignment, mid-term and final = 100), keyboard-friendly grid, validation, teachers limited to their own subjects |
-| **Report cards** | Class mark list with totals, averages and ranks; conduct grades; bilingual report cards per semester or full year, with the promotion decision (pass mark and maximum failed subjects are configurable) |
-| **Fees** | Fee structure per grade, monthly billing Meskerem–Sene, registration fee, bus fee, discounts, late penalty (can be waived by an admin), payment by cash, telebirr, CBE Birr or bank with a reference number, printed receipt with a verification QR, voiding with a reason, overdue list, CSV export |
+| **Mark entry** | Continuous-assessment components set by the school (default: 4 tests, assignment, mid-term and final = 100), keyboard-friendly grid, validation, teachers limited to their own subjects, locked once results are final |
+| **Report cards** | Class mark list with totals, averages and ranks; conduct grades; bilingual report cards per semester or full year, with the promotion decision (pass mark and maximum failed subjects are configurable). Parents see a semester only after it is published |
+| **Year-end promotion** | Place every student for next year (promoted, repeating, graduating) with suggestions from their results; nothing moves until the new year is made current |
+| **Timetable** | School periods and a weekly timetable per class and per teacher, with a check that no teacher is in two classes at once |
+| **Announcements & calendar** | Messages for everyone, staff, parents or the parents of one class; national holidays, breaks, exams and events in the Ethiopian calendar |
+| **Reports** | Collection by month and grade, daily cash count per cashier, unpaid balances from earlier years, attendance by class, most absent students, class and subject averages, missing marks, enrollment |
+| **Fees** | Fee structure per grade, monthly billing Meskerem–Sene, registration fee, bus fee, discounts, part payments, late penalty (can be waived by an admin), unpaid balances carried into the next year, payment by cash, telebirr, CBE Birr or bank with a reference number, printed receipt with a verification QR, voiding with a reason, overdue list, CSV export |
 | **Parent portal** | Parents sign in with their phone number and see today's arrival time, attendance, results, fees, receipts and a digital ID card. Works on phones |
-| **Users & security** | Roles: Administrator, Registrar, Finance, Teacher, Gate, Parent. Passwords hashed with bcrypt, temporary passwords must be changed at first sign-in, lockout after 5 wrong attempts, server-side permission checks on every action, activity log |
+| **Users & security** | Roles: Administrator, Registrar, Finance, Teacher, Gate, Parent. Passwords hashed with bcrypt, temporary passwords must be changed at first sign-in, lockout after 5 wrong attempts, server-side permission checks on every action, activity log with filters, one-click data export (ZIP of CSV files) |
 | **Settings** | School profile and logo, brand colour, academic years and semesters, classes (with a quick setup for all grades), subjects per grade (with Natural / Social streams for grades 11–12), teaching assignments, fee structure |
 
 ---
@@ -89,13 +93,20 @@ To restore:
 gunzip -c backups/school-YYYY-MM-DD_HHMM.sql.gz | docker compose exec -T db psql -U school school
 ```
 
+### At the end of the school year
+1. Enter all marks, then **Report cards → Publish** both semesters. Publishing also locks the marks.
+2. **Settings → Academic year:** create the next year. Classes, assessments and fees are copied; adjust them as needed.
+3. **Settings → Year-end promotion:** open each class, press **Fill from results**, check the suggestions and save.
+4. When the new year begins, press **Make current** on the Academic year page. It first shows how many students will move, graduate or be left without a class. Unpaid fees stay on each student's account.
+5. Print new ID cards. Cards from the old year show as expired.
+
 ### Emergency admin access
 ```bash
 docker compose exec app node scripts/create-admin.js rescue 'A-strong-password-1'
 ```
 
 ### Sample data (demos only)
-To show the system with a realistic school (27 classes, about 250 students, fees, marks and attendance), run this on a **separate demo installation**:
+To show the system with a realistic school (8 classes, about 30 students, fees, marks, attendance and a timetable), run this on a **separate demo installation**:
 ```bash
 docker compose exec -e ALLOW_SAMPLE=yes app node scripts/seed-sample.js
 ```
@@ -118,19 +129,22 @@ npm run dev                     # http://localhost:3000
 
 After changing `src/db/schema.ts`, run `npm run db:generate` to create a migration in `./drizzle`, then `npm run db:migrate`.
 
+Tests: `npm test` runs the unit tests and the database tests (fees, promotion, import, upgrade). The database tests start a temporary PostgreSQL, or use the empty database in `TEST_DATABASE_URL`. GitHub Actions runs the type check, tests and build on every push.
+
 Other scripts: `npm run typecheck`, `npm run build`, `npm run build:scripts` (bundles the migration and seed scripts for Docker).
 
 ## Project layout
 
 ```
 src/app/(auth)/login        sign-in
-src/app/(app)/…             dashboard, students, id-cards, scanner, attendance, marks, report-cards, fees, users, settings, portal
+src/app/(app)/…             dashboard, students, id-cards, scanner, attendance, marks, report-cards, fees, timetable, announcements, calendar, reports, users, settings, portal
 src/app/print/…             print-ready ID cards, receipts, report cards, mark lists
 src/app/v/…                 public QR verification pages (ID cards and receipts)
 src/app/api/…               photos, logo, health check
 src/db/schema.ts            database schema (Drizzle)
 src/lib/…                   auth, permissions, Ethiopian calendar, fees, results, attendance, QR signing
 drizzle/                    SQL migrations
+tests/                      unit and database tests
 scripts/                    migrate, first-run setup, create-admin, sample data
 ```
 
@@ -143,8 +157,8 @@ Each card's QR code holds a URL like `APP_URL/v/LA.0012.19~2019~<signature>`. Th
 
 Keep `APP_SECRET` private and never change it after printing cards: changing it makes every printed card invalid.
 
-## Notes and limits of version 1
+## Notes and limits
 - Payments by telebirr, CBE Birr and bank are recorded by staff with the transaction reference. Automatic reconciliation through the payment providers' APIs is not included.
-- SMS and Telegram notifications to parents are not included yet.
-- Promotion to the next year is done by creating the new academic year and classes, then moving students between classes (Edit info → Class). Marks stay stored with the class they were earned in.
-- Islamic holidays and exam dates are not built in; the school calendar module is planned for a later version.
+- SMS and Telegram messages to parents are not included; announcements are shown in the parent portal.
+- School expenses and payroll are not included.
+- Eid al-Fitr, Eid al-Adha and Mawlid depend on the moon, so add them to the calendar when they are announced. The other national holidays are filled in for you.

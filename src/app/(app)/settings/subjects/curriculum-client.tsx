@@ -1,4 +1,5 @@
 'use client';
+import { unwrap } from '@/lib/safe';
 import { useState, useTransition } from 'react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
@@ -25,7 +26,7 @@ export function CurriculumClient({ grades, subjects, current }: { grades: { id: 
           {senior ? <Select className="h-8 w-36 text-xs" value={!on ? 'off' : st.includes('') ? 'both' : st[0]} onChange={e => setSubject(s.id, e.target.value)}><option value="off">Not taught</option><option value="both">Both streams</option><option value="Natural">Natural only</option><option value="Social">Social only</option></Select>
             : <input type="checkbox" checked={on} onChange={e => setSubject(s.id, e.target.checked ? 'both' : 'off')} className="size-4 accent-[var(--color-brand)]" />}
         </div>); })}</div>
-      <div className="flex justify-end border-t bg-sidebar px-5 py-3"><Button disabled={pending} onClick={() => start(async () => { await saveCurriculumAction(gid, mine.map(m => ({ subjectId: m.subjectId, stream: m.stream }))); toast.success('Subjects saved'); })}>Save {grades.find(g => g.id === gid)?.name}</Button></div>
+      <div className="flex justify-end border-t bg-sidebar px-5 py-3"><Button disabled={pending} onClick={() => start(async () => { try { await unwrap(saveCurriculumAction(gid, mine.map(m => ({ subjectId: m.subjectId, stream: m.stream })))); toast.success('Subjects saved'); } catch (e) { toast.error((e as Error).message); } })}>Save {grades.find(g => g.id === gid)?.name}</Button></div>
     </div>
   );
 }

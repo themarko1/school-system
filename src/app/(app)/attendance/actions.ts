@@ -1,4 +1,5 @@
 'use server';
+import { attempt, UserError } from '@/lib/safe';
 import { and, eq, inArray } from 'drizzle-orm';
 import { revalidatePath } from 'next/cache';
 import { db } from '@/db';
@@ -6,16 +7,18 @@ import { attendance, students } from '@/db/schema';
 import { actionUser } from '@/lib/auth';
 import { ACCESS } from '@/lib/permissions';
 import { teacherScope } from '@/lib/academics';
+import { dayParam } from '@/lib/params';
 import { todayISO } from '@/lib/ethiopian';
 import { audit } from '@/lib/audit';
 
 export async function saveAttendanceAction(sectionId: number, date: string, entries: { studentId: string; status: 'P' | 'L' | 'A' | 'E' | '' }[]) {
+  return attempt(async () => {
   const user = await actionUser(ACCESS.attendance);
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date > todayISO()) throw new Error('Invalid date');
-  if (user.role === 'TEACHER' && !(await teacherScope(user.id)).homeroom.includes(sectionId)) throw new Error('You can only take attendance for your homeroom class.');
+  if (!dayParam(date) || date > todayISO()) throw new UserError('Invalid date');
+  if (user.role === 'TEACHER' && !(await teacherScope(user.id)).homeroom.includes(sectionId)) throw new UserError('You can only take attendance for your homeroom class.');
   const roster = await db.select({ id: students.id }).from(students).where(and(eq(students.sectionId, sectionId), eq(students.status, 'ACTIVE')));
   const ok = new Set(roster.map(r => r.id));
-  const valid = entries.filter(e => ok.has(e.studentId));
+  const valid = entries.filter(e => ok.has(e.studentId) && ['', 'P', 'L', 'A', 'E'].includes(e.status));
   await db.transaction(async tx => {
     const clear = valid.filter(e => !e.status).map(e => e.studentId);
     if (clear.length) await tx.delete(attendance).where(and(eq(attendance.date, date), inArray(attendance.studentId, clear)));
@@ -27,4 +30,5 @@ export async function saveAttendanceAction(sectionId: number, date: string, entr
   });
   revalidatePath('/attendance');
   return { saved: valid.length };
+  });
 }

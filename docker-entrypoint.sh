@@ -1,5 +1,10 @@
 #!/bin/sh
 set -e
+if [ "${#APP_SECRET}" -lt 32 ]; then
+  echo "APP_SECRET is missing or shorter than 32 characters. It signs the QR codes on ID cards and receipts."
+  echo "Set it once (openssl rand -base64 48) and do not change it after printing cards."
+  exit 1
+fi
 echo "Applying database migrations…"
 node scripts/migrate.js
 echo "Checking first-run setup…"

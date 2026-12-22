@@ -9,6 +9,7 @@ import { db } from '@/db';
 import { sessions, users, type Role } from '@/db/schema';
 import { env } from './env';
 import { homeFor } from './permissions';
+import { UserError } from './safe';
 
 const COOKIE = 'sms_session';
 const IDLE_DAYS = 7;
@@ -29,7 +30,7 @@ export async function createSession(userId: string) {
   const h = await headers();
   await db.insert(sessions).values({
     id: sha256(token), userId, expiresAt: new Date(Date.now() + IDLE_DAYS * 864e5),
-    ip: (h.get('x-forwarded-for') ?? '').split(',')[0].trim() || null, userAgent: h.get('user-agent')?.slice(0, 300) ?? null,
+    ip: clientIp(h), userAgent: h.get('user-agent')?.slice(0, 300) ?? null,
   });
   (await cookies()).set(COOKIE, token, { httpOnly: true, sameSite: 'lax', secure: env.secureCookies, path: '/', maxAge: 30 * 86400 });
 }
@@ -69,31 +70,39 @@ export async function requireUser(roles?: readonly Role[], opts: { allowPassword
 /** For server actions: returns the user or throws (no redirect). */
 export async function actionUser(roles?: readonly Role[]) {
   const u = await getCurrentUser();
-  if (!u || u.mustChangePassword) throw new Error('Your session has expired. Please sign in again.');
-  if (roles && !roles.includes(u.role)) throw new Error('You do not have permission to do this.');
+  if (!u || u.mustChangePassword) throw new UserError('Your session has expired. Please sign in again.');
+  if (roles && !roles.includes(u.role)) throw new UserError('You do not have permission to do this.');
   return u;
 }
 
-const ipHits = new Map<string, { n: number; at: number }>();
-function ipLimited(ip: string) {
-  const now = Date.now(), e = ipHits.get(ip);
-  if (!e || now - e.at > 10 * 60e3) { ipHits.set(ip, { n: 1, at: now }); return false; }
-  e.n++; return e.n > 30;
+/** The caller's address: the platform's own header first, then the entry added by the nearest proxy (the first entry can be forged). */
+const clientIp = (h: Headers) => h.get('x-real-ip')?.trim() || h.get('x-forwarded-for')?.split(',').pop()?.trim() || 'local';
+
+// Only failed sign-ins count, so a whole school behind one internet connection is never blocked by normal use.
+const IP_WINDOW = 10 * 60e3, IP_MAX_FAILS = 50;
+const ipFails = new Map<string, { n: number; at: number }>();
+function ipLimited(ip: string) { const e = ipFails.get(ip); return !!e && Date.now() - e.at < IP_WINDOW && e.n >= IP_MAX_FAILS; }
+function ipFailed(ip: string) {
+  const now = Date.now(); const e = ipFails.get(ip);
+  if (e && now - e.at < IP_WINDOW) { e.n++; return; }
+  if (ipFails.size > 5000) for (const [k, v] of ipFails) if (now - v.at > IP_WINDOW) ipFails.delete(k);
+  ipFails.set(ip, { n: 1, at: now });
 }
 
 export async function login(username: string, password: string): Promise<{ ok: true; role: Role } | { ok: false; error: string }> {
-  const h = await headers(); const ip = (h.get('x-forwarded-for') ?? 'local').split(',')[0].trim();
+  const ip = clientIp(await headers());
   if (ipLimited(ip)) return { ok: false, error: 'Too many attempts from this network. Wait 10 minutes and try again.' };
   const [u] = await db.select().from(users).where(sql`lower(${users.username}) = ${username.trim().toLowerCase()}`).limit(1);
   const generic = { ok: false as const, error: 'Wrong username or password.' };
-  if (!u) { await bcrypt.compare(password, '$2a$12$C6UzMDM.H6dfI/f/IKxGhuK1Pd2Qd4rEIG6vYbqbmtRylHPt/LPBe'); return generic; }
-  if (!u.active) return { ok: false, error: 'This account is disabled. Contact the school administrator.' };
+  if (!u) { ipFailed(ip); await bcrypt.compare(password, '$2a$12$C6UzMDM.H6dfI/f/IKxGhuK1Pd2Qd4rEIG6vYbqbmtRylHPt/LPBe'); return generic; }
   if (u.lockedUntil && u.lockedUntil > new Date()) return { ok: false, error: 'Account locked after too many wrong passwords. Try again in 15 minutes.' };
   if (!(await bcrypt.compare(password, u.passwordHash))) {
-    const fails = u.failedLogins + 1;
-    await db.update(users).set({ failedLogins: fails >= MAX_FAILS ? 0 : fails, lockedUntil: fails >= MAX_FAILS ? new Date(Date.now() + LOCK_MINUTES * 60e3) : null }).where(eq(users.id, u.id));
+    ipFailed(ip);
+    // counted in the database so simultaneous guesses cannot slip past the limit
+    await db.update(users).set({ failedLogins: sql`case when ${users.failedLogins} + 1 >= ${MAX_FAILS} then 0 else ${users.failedLogins} + 1 end`, lockedUntil: sql`case when ${users.failedLogins} + 1 >= ${MAX_FAILS} then now() + make_interval(mins => ${LOCK_MINUTES}) else ${users.lockedUntil} end` }).where(eq(users.id, u.id));
     return generic;
   }
+  if (!u.active) return { ok: false, error: 'This account is disabled. Contact the school administrator.' };
   await db.update(users).set({ failedLogins: 0, lockedUntil: null, lastLoginAt: new Date() }).where(eq(users.id, u.id));
   await db.delete(sessions).where(lt(sessions.expiresAt, new Date()));
   await createSession(u.id);

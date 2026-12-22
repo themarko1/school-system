@@ -1,6 +1,7 @@
+import { idParam } from '@/lib/params';
 import Link from 'next/link';
-import { and, asc, eq, ilike, or, sql, type SQL } from 'drizzle-orm';
-import { Plus, Download } from 'lucide-react';
+import { and, asc, eq, ilike, isNull, or, sql, type SQL } from 'drizzle-orm';
+import { Plus, Download, Upload } from 'lucide-react';
 import { db } from '@/db';
 import { gradeLevels, guardians, sections, studentGuardians, students } from '@/db/schema';
 import { requireUser } from '@/lib/auth';
@@ -23,13 +24,13 @@ const STATUS_TONE = { ACTIVE: 'success', TRANSFERRED: 'neutral', WITHDRAWN: 'dan
 
 export default async function StudentsPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const user = await requireUser(ACCESS.students);
-  const sp = await searchParams; const page = Math.max(1, Number(sp.page) || 1);
+  const sp = await searchParams; const page = Math.max(1, Math.trunc(Number(sp.page)) || 1);
   const year = await getCurrentYear(); const secs = await listSections();
   let allowedSections: number[] | null = null;
   if (user.role === 'TEACHER') { const sc = await teacherScope(user.id); allowedSections = [...new Set([...sc.homeroom, ...sc.teaching.map(t => t.sectionId)])]; }
 
-  const where: SQL[] = [eq(students.status, (sp.status as 'ACTIVE') || 'ACTIVE')];
-  if (sp.section) where.push(eq(students.sectionId, Number(sp.section)));
+  const where: SQL[] = [eq(students.status, sp.status && Object.hasOwn(STATUS_TONE, sp.status) ? (sp.status as 'ACTIVE') : 'ACTIVE')];
+  if (sp.section === 'none') where.push(isNull(students.sectionId)); else if (idParam(sp.section)) where.push(eq(students.sectionId, idParam(sp.section)!));
   if (sp.sex === 'M' || sp.sex === 'F') where.push(eq(students.sex, sp.sex));
   if (allowedSections) where.push(allowedSections.length ? sql`${students.sectionId} in ${allowedSections}` : sql`false`);
   if (sp.q) {
@@ -49,7 +50,7 @@ export default async function StudentsPage({ searchParams }: { searchParams: Pro
     db.select({ total: sql<number>`count(*)::int` }).from(students).leftJoin(studentGuardians, and(eq(studentGuardians.studentId, students.id), eq(studentGuardians.isPrimary, true))).leftJoin(guardians, eq(guardians.id, studentGuardians.guardianId)).where(and(...where)),
   ]);
   const showFees = can(user.role, 'fees') || user.role === 'REGISTRAR';
-  const bal = showFees && year ? await balances(year.id, rows.map(r => r.id)) : new Map();
+  const bal = showFees && year ? await balances(rows.map(r => r.id)) : new Map();
   const qs = (p: number) => { const q = new URLSearchParams(sp as Record<string, string>); q.set('page', String(p)); return `?${q}`; };
   const exportQs = new URLSearchParams(Object.entries(sp).filter(([, v]) => v) as [string, string][]).toString();
 
@@ -57,13 +58,14 @@ export default async function StudentsPage({ searchParams }: { searchParams: Pro
     <>
       <PageHeader title="Students" description={`${total} ${sp.status && sp.status !== 'ACTIVE' ? sp.status.toLowerCase() : 'active'} student${total === 1 ? '' : 's'}${year ? ` · ${year.ecYear} E.C.` : ''}`}
         actions={<>
-          <Button variant="outline" asChild><a href={`/students/export?${exportQs}`}><Download />Export</a></Button>
+          {(can(user.role, 'studentsEdit') || user.role === 'ACCOUNTANT') && <Button variant="outline" asChild><a href={`/students/export?${exportQs}`}><Download />Export</a></Button>}
+          {can(user.role, 'studentsEdit') && <Button variant="outline" asChild><Link href="/students/import"><Upload />Import</Link></Button>}
           {can(user.role, 'studentsEdit') && <Button asChild><Link href="/students/new"><Plus />New admission</Link></Button>}
         </>} />
       <Card>
         <div className="flex flex-wrap items-center gap-2 border-b p-3">
           <SearchBox placeholder="Name, student no., guardian or phone" className="w-full sm:w-72" />
-          <FilterSelect param="section" placeholder="All classes" options={secs.filter(s => !allowedSections || allowedSections.includes(s.id)).map(s => ({ value: String(s.id), label: s.label }))} />
+          <FilterSelect param="section" placeholder="All classes" options={secs.filter(s => !allowedSections || allowedSections.includes(s.id)).map(s => ({ value: String(s.id), label: s.label })).concat(allowedSections ? [] : [{ value: 'none', label: 'No class' }])} />
           <FilterSelect param="sex" placeholder="Any sex" options={[{ value: 'M', label: 'Male' }, { value: 'F', label: 'Female' }]} />
           <FilterSelect param="status" options={[{ value: '', label: 'Active' }, { value: 'TRANSFERRED', label: 'Transferred' }, { value: 'WITHDRAWN', label: 'Withdrawn' }, { value: 'GRADUATED', label: 'Graduated' }]} />
         </div>
@@ -75,7 +77,7 @@ export default async function StudentsPage({ searchParams }: { searchParams: Pro
                 const b = bal.get(r.id);
                 return (
                   <TR key={r.id} className="relative">
-                    <TD><Link href={`/students/${r.id}`} className="flex items-center gap-3 after:absolute after:inset-0">
+                    <TD><Link prefetch={false} href={`/students/${r.id}`} className="flex items-center gap-3 after:absolute after:inset-0">
                       <StudentPhoto id={r.id} version={r.photoV?.getTime()} />
                       <span><span className="block font-medium">{r.firstName} {r.fatherName} {r.grandfatherName}</span><span className="block text-xs text-muted-foreground">{r.studentNo}{r.firstNameAm ? ` · ${r.firstNameAm} ${r.fatherNameAm}` : ''}</span></span>
                     </Link></TD>

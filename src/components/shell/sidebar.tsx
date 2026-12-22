@@ -3,17 +3,20 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useState } from 'react';
 import {
-  LayoutDashboard, Users, UserPlus, IdCard, ScanQrCode, ClipboardCheck, BookOpen, FileText, Wallet, Receipt, Settings, UserRound, Menu as MenuIcon, X, House,
+  CalendarDays, ChartColumn, Megaphone, Table2, LayoutDashboard, Users, UserPlus, IdCard, ScanQrCode, ClipboardCheck, BookOpen, FileText, Wallet, Receipt, Settings, UserRound, Menu as MenuIcon, X, House,
 } from 'lucide-react';
 import type { Role } from '@/db/schema';
 import { cn } from '@/lib/utils';
 import { UserMenu } from './user-menu';
 
 type Item = { href: string; label: string; icon: React.ComponentType<{ className?: string }>; roles: Role[] };
+const ALL: Role[] = ['ADMIN', 'REGISTRAR', 'ACCOUNTANT', 'TEACHER', 'GATE', 'PARENT'];
 const GROUPS: { label: string; items: Item[] }[] = [
   { label: 'Overview', items: [
     { href: '/dashboard', label: 'Home', icon: LayoutDashboard, roles: ['ADMIN', 'REGISTRAR', 'ACCOUNTANT', 'TEACHER'] },
     { href: '/portal', label: 'My children', icon: House, roles: ['PARENT'] },
+    { href: '/announcements', label: 'Announcements', icon: Megaphone, roles: ALL },
+    { href: '/calendar', label: 'School calendar', icon: CalendarDays, roles: ALL },
   ] },
   { label: 'Students', items: [
     { href: '/students', label: 'Students', icon: Users, roles: ['ADMIN', 'REGISTRAR', 'ACCOUNTANT', 'TEACHER'] },
@@ -24,6 +27,7 @@ const GROUPS: { label: string; items: Item[] }[] = [
   { label: 'Academics', items: [
     { href: '/attendance', label: 'Attendance', icon: ClipboardCheck, roles: ['ADMIN', 'REGISTRAR', 'TEACHER'] },
     { href: '/marks', label: 'Mark entry', icon: BookOpen, roles: ['ADMIN', 'TEACHER'] },
+    { href: '/timetable', label: 'Timetable', icon: Table2, roles: ['ADMIN', 'REGISTRAR', 'ACCOUNTANT', 'TEACHER'] },
     { href: '/report-cards', label: 'Report cards', icon: FileText, roles: ['ADMIN', 'REGISTRAR', 'TEACHER'] },
   ] },
   { label: 'Finance', items: [
@@ -31,6 +35,7 @@ const GROUPS: { label: string; items: Item[] }[] = [
     { href: '/fees/payments', label: 'Payments', icon: Receipt, roles: ['ADMIN', 'ACCOUNTANT'] },
   ] },
   { label: 'General', items: [
+    { href: '/reports', label: 'Reports', icon: ChartColumn, roles: ['ADMIN', 'REGISTRAR', 'ACCOUNTANT'] },
     { href: '/users', label: 'Users', icon: UserRound, roles: ['ADMIN'] },
     { href: '/settings', label: 'Settings', icon: Settings, roles: ['ADMIN'] },
   ] },

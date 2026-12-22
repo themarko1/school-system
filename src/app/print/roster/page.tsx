@@ -1,3 +1,4 @@
+import { idParam } from '@/lib/params';
 import { notFound } from 'next/navigation';
 import { requireUser } from '@/lib/auth';
 import { ACCESS } from '@/lib/permissions';
@@ -11,7 +12,7 @@ export const metadata = { title: 'Class roster' };
 
 export default async function PrintRoster({ searchParams }: { searchParams: Promise<{ section?: string; term?: string }> }) {
   const user = await requireUser(ACCESS.reportCards);
-  const sp = await searchParams; const sectionId = Number(sp.section); const term = sp.term === '2' ? 2 : 1; if (!sectionId) notFound();
+  const sp = await searchParams; const sectionId = idParam(sp.section); const term = sp.term === '2' ? 2 : 1; if (!sectionId) notFound();
   if (user.role === 'TEACHER') { const sc = await teacherScope(user.id); if (![...sc.homeroom, ...sc.teaching.map(t => t.sectionId)].includes(sectionId)) notFound(); }
   const s = await getSettings(); const r = await sectionResults(sectionId, term, s.passMark);
   const rows = [...r.rows].sort((a, b) => (a.rank ?? 999) - (b.rank ?? 999));

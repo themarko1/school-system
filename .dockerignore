@@ -9,7 +9,7 @@ dist-scripts
 *.log
 .git
 .local
-.next-preview
+.next-*
 _old-demo
 printing_format_sample.png
 Start School System.bat

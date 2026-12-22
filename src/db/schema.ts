@@ -112,6 +112,31 @@ export const teachingAssignments = pgTable('teaching_assignments', {
   teacherId: uuid('teacher_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
 }, t => [primaryKey({ columns: [t.sectionId, t.subjectId] })]);
 
+/** Whether a class's semester results are visible to parents, and whether teachers can still edit the marks. */
+export const resultReleases = pgTable('result_releases', {
+  sectionId: integer('section_id').notNull().references(() => sections.id, { onDelete: 'cascade' }),
+  term: smallint('term').notNull(),
+  publishedAt: timestamp('published_at', { withTimezone: true }),
+  lockedAt: timestamp('locked_at', { withTimezone: true }),
+  updatedBy: uuid('updated_by').references(() => users.id, { onDelete: 'set null' }),
+}, t => [primaryKey({ columns: [t.sectionId, t.term] })]);
+
+/* ---------- Timetable ---------- */
+export const periods = pgTable('periods', {
+  id: serial('id').primaryKey(),
+  label: text('label').notNull(),
+  startsAt: text('starts_at').notNull(), // HH:MM
+  endsAt: text('ends_at').notNull(),
+  isBreak: boolean('is_break').notNull().default(false),
+});
+
+export const timetableSlots = pgTable('timetable_slots', {
+  sectionId: integer('section_id').notNull().references(() => sections.id, { onDelete: 'cascade' }),
+  day: smallint('day').notNull(), // 1 = Monday … 6 = Saturday
+  periodId: integer('period_id').notNull().references(() => periods.id, { onDelete: 'cascade' }),
+  subjectId: integer('subject_id').notNull().references(() => subjects.id, { onDelete: 'cascade' }),
+}, t => [primaryKey({ columns: [t.sectionId, t.day, t.periodId] })]);
+
 /* ---------- Students & guardians ---------- */
 export const students = pgTable('students', {
   id: uuid('id').primaryKey().defaultRandom(),
@@ -144,6 +169,16 @@ export const students = pgTable('students', {
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 }, t => [index('students_section_idx').on(t.sectionId), index('students_status_idx').on(t.status)]);
 
+/** One row per student per academic year. students.section_id is only the class in the current year; this keeps the history. */
+export const enrollments = pgTable('enrollments', {
+  studentId: uuid('student_id').notNull().references(() => students.id, { onDelete: 'cascade' }),
+  academicYearId: integer('academic_year_id').notNull().references(() => academicYears.id),
+  sectionId: integer('section_id').notNull().references(() => sections.id),
+  outcome: text('outcome').notNull().default(''), // '' | PROMOTED | REPEATED | GRADUATED | LEFT
+  finalAverage: numeric('final_average', { precision: 5, scale: 2 }),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+}, t => [primaryKey({ columns: [t.studentId, t.academicYearId] }), index('enrollments_section_idx').on(t.sectionId)]);
+
 export const guardians = pgTable('guardians', {
   id: uuid('id').primaryKey().defaultRandom(),
   name: text('name').notNull(),
@@ -159,7 +194,7 @@ export const studentGuardians = pgTable('student_guardians', {
   guardianId: uuid('guardian_id').notNull().references(() => guardians.id, { onDelete: 'cascade' }),
   relation: text('relation').notNull().default('Guardian'),
   isPrimary: boolean('is_primary').notNull().default(true),
-}, t => [primaryKey({ columns: [t.studentId, t.guardianId] })]);
+}, t => [primaryKey({ columns: [t.studentId, t.guardianId] }), index('student_guardians_guardian_idx').on(t.guardianId)]);
 
 /* ---------- Attendance ---------- */
 export const attendance = pgTable('attendance', {
@@ -180,7 +215,7 @@ export const gateScans = pgTable('gate_scans', {
   localTime: text('local_time').notNull(),
   direction: directionEnum('direction').notNull(),
   scannedBy: uuid('scanned_by').references(() => users.id, { onDelete: 'set null' }),
-}, t => [index('gate_scans_date_idx').on(t.localDate)]);
+}, t => [index('gate_scans_date_idx').on(t.localDate), index('gate_scans_student_idx').on(t.studentId, t.localDate)]);
 
 /* ---------- Assessment ---------- */
 export const assessmentComponents = pgTable('assessment_components', {
@@ -228,6 +263,7 @@ export const charges = pgTable('charges', {
   amount: integer('amount').notNull(), // cents
   dueDate: date('due_date').notNull(),
   voided: boolean('voided').notNull().default(false),
+  waived: boolean('waived').notNull().default(false), // penalty forgiven by an administrator; never billed again
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 }, t => [
   index('charges_student_idx').on(t.studentId, t.academicYearId),
@@ -256,6 +292,27 @@ export const paymentItems = pgTable('payment_items', {
   amount: integer('amount').notNull(),
 }, t => [primaryKey({ columns: [t.paymentId, t.chargeId] }), index('payment_items_charge_idx').on(t.chargeId)]);
 
+/* ---------- Communication ---------- */
+export const announcements = pgTable('announcements', {
+  id: serial('id').primaryKey(),
+  title: text('title').notNull(),
+  body: text('body').notNull(),
+  audience: text('audience').notNull().default('ALL'), // ALL | STAFF | PARENTS
+  sectionId: integer('section_id').references(() => sections.id, { onDelete: 'cascade' }), // parents of one class only
+  pinned: boolean('pinned').notNull().default(false),
+  expiresOn: date('expires_on'),
+  createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, t => [index('announcements_created_idx').on(t.createdAt)]);
+
+export const calendarEvents = pgTable('calendar_events', {
+  id: serial('id').primaryKey(),
+  title: text('title').notNull(),
+  kind: text('kind').notNull().default('EVENT'), // HOLIDAY | BREAK | EXAM | EVENT
+  startsOn: date('starts_on').notNull(),
+  endsOn: date('ends_on').notNull(),
+}, t => [uniqueIndex('calendar_events_title_start_key').on(t.title, t.startsOn)]);
+
 /* ---------- System ---------- */
 export const counters = pgTable('counters', {
   key: text('key').primaryKey(),
@@ -270,7 +327,7 @@ export const auditLogs = pgTable('audit_logs', {
   entity: text('entity').notNull().default(''),
   entityId: text('entity_id').notNull().default(''),
   detail: jsonb('detail'),
-}, t => [index('audit_at_idx').on(t.at)]);
+}, t => [index('audit_at_idx').on(t.at), index('audit_entity_idx').on(t.entity, t.entityId)]);
 
 export type User = typeof users.$inferSelect;
 export type Student = typeof students.$inferSelect;

@@ -9,6 +9,7 @@ import { db, pool } from '../src/db';
 import * as t from '../src/db/schema';
 import { syncCharges, chargesWithPaid } from '../src/lib/fees';
 import { addDays, schoolMonthOf, toISO, todayISO, weekday } from '../src/lib/ethiopian';
+import { publicHolidays } from '../src/lib/holidays';
 import { portrait } from './sample-portraits';
 
 if (process.env.NODE_ENV === 'production' && process.env.ALLOW_SAMPLE !== 'yes') { console.error('Refusing to add sample data in production. Set ALLOW_SAMPLE=yes if this is a demo server.'); process.exit(1); }
@@ -51,6 +52,7 @@ async function main() {
         dateOfBirth: toISO(year.ecYear - age, rint(1, 12), rint(1, 30)), bloodGroup: pick(['A+', 'B+', 'O+', 'O+', 'AB+']), subcity: pick(SUB), woreda: String(rint(1, 14)).padStart(2, '0'), houseNo: String(rint(100, 2000)),
         admittedOn: year.startsOn, sectionId: s.id, photo: portrait(sex, R), photoMime: 'image/svg+xml', photoUpdatedAt: new Date(), transport: R() < 0.3, discountPct: R() < 0.06 ? 10 : 0, discountReason: '' }).returning();
       if (st.discountPct) await db.update(t.students).set({ discountReason: 'Sibling discount' }).where(eq(t.students.id, st.id));
+      await db.insert(t.enrollments).values({ studentId: st.id, academicYearId: year.id, sectionId: s.id });
       const phone = `09${rint(10000000, 99999999)}`;
       const [gu] = await db.insert(t.guardians).values({ name: `${fa} ${gr}`, phone, occupation: pick(['Merchant', 'Teacher', 'Engineer', 'Civil servant', 'Nurse', 'Business owner']) }).onConflictDoNothing().returning();
       if (gu) await db.insert(t.studentGuardians).values({ studentId: st.id, guardianId: gu.id, relation: 'Father', isPrimary: true });
@@ -80,6 +82,18 @@ async function main() {
     if (rows.length) await db.insert(t.marks).values(rows);
     await db.insert(t.conductGrades).values({ studentId: st.id, academicYearId: year.id, term: 1, grade: st.ability > 80 ? 'A' : st.ability > 62 ? 'B' : 'C' });
   }
+  await db.insert(t.resultReleases).values(secs.map(s => ({ sectionId: s.id, term: 1, publishedAt: new Date(), lockedAt: null }))).onConflictDoNothing();
+  // timetable: fill each class's week without putting a teacher in two places
+  const [{ np }] = await db.select({ np: sql<number>`count(*)::int` }).from(t.periods);
+  if (np === 0) {
+    const ps = await db.insert(t.periods).values([['Period 1', '08:30', '09:15'], ['Period 2', '09:15', '10:00'], ['Break', '10:00', '10:20'], ['Period 3', '10:20', '11:05'], ['Period 4', '11:05', '11:50'], ['Lunch', '11:50', '13:00'], ['Period 5', '13:00', '13:45'], ['Period 6', '13:45', '14:30']].map(([label, startsAt, endsAt]) => ({ label, startsAt, endsAt, isBreak: !label.startsWith('Period') }))).returning();
+    const ta = await db.select().from(t.teachingAssignments); const busy = new Set<string>(); const slots: (typeof t.timetableSlots.$inferInsert)[] = [];
+    for (const [si, s] of secs.entries()) { const mine = ta.filter(x => x.sectionId === s.id); let turn = si;
+      for (let day = 1; day <= 5; day++) for (const p of ps.filter(x => !x.isBreak)) for (let n = 0; n < mine.length; n++) { const x = mine[(turn + n) % mine.length]; const k = `${x.teacherId}|${day}|${p.id}`; if (busy.has(k)) continue; busy.add(k); slots.push({ sectionId: s.id, day, periodId: p.id, subjectId: x.subjectId }); turn += n + 1; break; } }
+    if (slots.length) await db.insert(t.timetableSlots).values(slots);
+  }
+  await db.insert(t.calendarEvents).values(publicHolidays(year.ecYear).map(h => ({ ...h, kind: 'HOLIDAY' }))).onConflictDoNothing();
+  await db.insert(t.announcements).values([{ title: 'Welcome to the parent portal', body: 'You can follow attendance, results and fees here. Please contact the office if any information about your child is wrong.', audience: 'ALL', pinned: true }, { title: 'Semester 1 marks', body: 'Please enter all remaining semester 1 marks before the end of the week.', audience: 'STAFF' }]);
   // attendance for the last 30 school days
   let d = addDays(today, -1); let days = 0;
   while (days < 30 && d >= year.startsOn) {

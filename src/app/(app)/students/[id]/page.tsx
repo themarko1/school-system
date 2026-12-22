@@ -10,6 +10,7 @@ import { getCurrentYear, getSettings } from '@/lib/school';
 import { primaryGuardian } from '@/lib/queries';
 import { sectionLabel, teacherScope } from '@/lib/academics';
 import { studentAccount, METHOD_LABEL } from '@/lib/fees';
+import { studentHistory } from '@/lib/enrollment';
 import { sectionResults } from '@/lib/results';
 import { cardStudents } from '@/lib/card-data';
 import { MONTHS, ageOn, formatEth, formatGreg, toISO, todayISO, weekday } from '@/lib/ethiopian';
@@ -38,7 +39,7 @@ export default async function StudentPage({ params, searchParams }: { params: Pr
   const s = row.s; const [year, settings, g] = await Promise.all([getCurrentYear(), getSettings(), primaryGuardian(id)]);
   const seeFees = can(user.role, 'fees') || user.role === 'REGISTRAR'; const edit = can(user.role, 'studentsEdit');
   const classLabel = row.grade ? sectionLabel(row.grade, row.sectionName!, row.stream) : 'No class';
-  const tabs = [['info', 'Information'], ['attendance', 'Attendance'], ['results', 'Results'], ...(seeFees ? [['fees', 'Fees']] : []), ...(can(user.role, 'idCards') ? [['card', 'ID card']] : [])] as [string, string][];
+  const tabs = [['info', 'Information'], ['attendance', 'Attendance'], ['results', 'Results'], ['history', 'History'], ...(seeFees ? [['fees', 'Fees']] : []), ...(can(user.role, 'idCards') ? [['card', 'ID card']] : [])] as [string, string][];
 
   return (
     <>
@@ -65,9 +66,11 @@ export default async function StudentPage({ params, searchParams }: { params: Pr
         </div>
       </Card>
       <TabsNav items={tabs.map(([k, l]) => ({ href: `/students/${id}?tab=${k}`, label: l, active: tab === k }))} />
+      {!row.sectionId && s.status === 'ACTIVE' && <div className="mb-5 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">This student has no class this year. Use Edit info to choose one.</div>}
       {tab === 'info' && <InfoTab s={s} g={g} classLabel={classLabel} room={row.room} canParent={can(user.role, 'parentAccess')} />}
       {tab === 'attendance' && year && <AttendanceTab id={id} ecYear={year.ecYear} startsOn={year.startsOn} />}
       {tab === 'results' && (row.sectionId ? <ResultsTab id={id} sectionId={row.sectionId} passMark={settings.passMark} /> : <Card><Empty title="Not in a class" /></Card>)}
+      {tab === 'history' && <HistoryTab id={id} canPrint={user.role !== 'ACCOUNTANT' && user.role !== 'TEACHER'} />}
       {tab === 'fees' && seeFees && year && <FeesTab id={id} yearId={year.id} canCollect={can(user.role, 'fees')} />}
       {tab === 'card' && can(user.role, 'idCards') && year && <CardTab id={id} year={year} />}
     </>
@@ -134,13 +137,25 @@ async function ResultsTab({ id, sectionId, passMark }: { id: string; sectionId: 
   );
 }
 
+const OUTCOME: Record<string, [string, 'success' | 'warning' | 'info' | 'neutral']> = { PROMOTED: ['Promoted', 'success'], REPEATED: ['Repeats the grade', 'warning'], GRADUATED: ['Graduated', 'info'], LEFT: ['Left the school', 'neutral'] };
+async function HistoryTab({ id, canPrint }: { id: string; canPrint: boolean }) {
+  const rows = await studentHistory(id);
+  return (
+    <Card><CardHeader title="School history" description="The class for each academic year, with the final result." />
+      {rows.length === 0 ? <Empty title="No classes recorded yet" /> : <Table><THead><TR><TH>Year</TH><TH>Class</TH><TH className="text-right">Final average</TH><TH>Outcome</TH><TH /></TR></THead>
+        <TBody>{rows.map(r => <TR key={r.yearId}><TD className="font-medium">{r.ecYear} E.C.</TD><TD>{r.label}</TD><TD className="text-right tabular-nums">{r.average ?? '—'}</TD><TD>{r.outcome ? <Badge tone={OUTCOME[r.outcome]?.[1]}>{OUTCOME[r.outcome]?.[0]}</Badge> : r.isCurrent ? <Badge tone="success">Current</Badge> : '—'}</TD>
+          <TD className="text-right">{canPrint && r.outcome !== 'LEFT' && <Button variant="ghost" size="sm" asChild><Link prefetch={false} href={`/print/report-cards?section=${r.sectionId}&term=year&student=${id}`} target="_blank">Report card</Link></Button>}</TD></TR>)}</TBody></Table>}
+    </Card>
+  );
+}
+
 async function FeesTab({ id, yearId, canCollect }: { id: string; yearId: number; canCollect: boolean }) {
   const acc = await studentAccount(id, yearId);
   const pays = await db.select().from(payments).where(eq(payments.studentId, id)).orderBy(desc(payments.createdAt));
   return (
     <div className="grid gap-5">
       <div className="grid gap-4 sm:grid-cols-3">
-        <Stat label="Due now" value={formatBirr(acc.dueNow)} sub={acc.overdueCount ? `${acc.overdueCount} overdue item(s)${acc.penaltyEstimate ? ` · + ${formatBirr(acc.penaltyEstimate)} late penalty if paid now` : ''}` : 'Nothing overdue'} tone={acc.overdueCount ? 'danger' : 'brand'} />
+        <Stat label="Due now" value={formatBirr(acc.dueNow)} sub={acc.overdueCount ? `${acc.overdueCount} overdue item(s)${acc.arrears ? ` · ${formatBirr(acc.arrears)} from earlier years` : ''}${acc.penaltyEstimate ? ` · + ${formatBirr(acc.penaltyEstimate)} late penalty if paid now` : ''}` : 'Nothing overdue'} tone={acc.overdueCount ? 'danger' : 'brand'} />
         <Stat label="Paid this year" value={formatBirr(acc.paidTotal)} /><Stat label="Billed for the year" value={formatBirr(acc.annualTotal)} />
       </div>
       <Card><CardHeader title="Fees this year" action={canCollect && acc.dueNow > 0 ? <Button size="sm" asChild><Link href={`/fees/collect?student=${id}`}>Collect payment</Link></Button> : undefined} />
@@ -151,7 +166,7 @@ async function FeesTab({ id, yearId, canCollect }: { id: string; yearId: number;
       <Card><CardHeader title="Payments" />
         {pays.length === 0 ? <Empty title="No payments yet" /> :
           <Table><THead><TR><TH>Receipt</TH><TH>Date</TH><TH>Method</TH><TH>Reference</TH><TH className="text-right">Amount</TH><TH /></TR></THead>
-            <TBody>{pays.map(p => <TR key={p.id} className={p.voidedAt ? 'opacity-50' : ''}><TD className="font-mono text-xs">{p.receiptNo}</TD><TD>{formatEth(p.paidOn, 'short')}</TD><TD>{METHOD_LABEL[p.method]}</TD><TD className="font-mono text-xs">{p.reference || '—'}</TD><TD className="text-right tabular-nums font-medium">{formatBirr(p.amount)}{p.voidedAt && <Badge tone="danger" className="ml-2">Void</Badge>}</TD><TD className="text-right"><Button variant="ghost" size="sm" asChild><Link href={`/print/receipt/${p.id}`} target="_blank">Receipt</Link></Button></TD></TR>)}</TBody></Table>}
+            <TBody>{pays.map(p => <TR key={p.id} className={p.voidedAt ? 'opacity-50' : ''}><TD className="font-mono text-xs">{p.receiptNo}</TD><TD>{formatEth(p.paidOn, 'short')}</TD><TD>{METHOD_LABEL[p.method]}</TD><TD className="font-mono text-xs">{p.reference || '—'}</TD><TD className="text-right tabular-nums font-medium">{formatBirr(p.amount)}{p.voidedAt && <Badge tone="danger" className="ml-2">Void</Badge>}</TD><TD className="text-right"><Button variant="ghost" size="sm" asChild><Link prefetch={false} href={`/print/receipt/${p.id}`} target="_blank">Receipt</Link></Button></TD></TR>)}</TBody></Table>}
       </Card>
     </div>
   );

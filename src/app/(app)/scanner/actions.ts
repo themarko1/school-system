@@ -1,4 +1,5 @@
 'use server';
+import { attempt } from '@/lib/safe';
 import { and, desc, eq, gte, sql } from 'drizzle-orm';
 import { db } from '@/db';
 import { attendance, gradeLevels, guardians, sections, studentGuardians, students, users } from '@/db/schema';
@@ -23,7 +24,7 @@ export type ScanResult =
   | { kind: 'ok' | 'warn' | 'bad'; title: string; detail: string; student?: { id: string; name: string; studentNo: string; className: string; photoV: number }; profile?: StudentProfile; feeWarning?: string };
 
 /** Everything the gate needs to know about a student, shown in full on the scanner screen. */
-async function studentProfile(id: string, role: Parameters<typeof can>[0], yearId: number | null, yearStart: string | null): Promise<StudentProfile> {
+async function studentProfile(id: string, role: Parameters<typeof can>[0], yearStart: string | null): Promise<StudentProfile> {
   const [[r], gs, att] = await Promise.all([
     db.select({ s: students, stream: sections.stream, room: sections.room, homeroom: users.name }).from(students)
       .leftJoin(sections, eq(sections.id, students.sectionId)).leftJoin(users, eq(users.id, sections.homeroomTeacherId)).where(eq(students.id, id)),
@@ -34,7 +35,7 @@ async function studentProfile(id: string, role: Parameters<typeof can>[0], yearI
   ]);
   const s = r.s; const today = todayISO(); const t = att.find(a => a.date === today);
   const count = (k: string) => att.filter(a => a.status === k).length;
-  const bal = yearId ? (await balances(yearId, [id])).get(id) ?? { due: 0, overdue: 0 } : null;
+  const bal = (await balances([id])).get(id) ?? { due: 0, overdue: 0 };
   return {
     nameAm: [s.firstNameAm, s.fatherNameAm, s.grandfatherNameAm].filter(Boolean).join(' '), sex: s.sex,
     dobEth: formatEth(s.dateOfBirth), dobGreg: formatGreg(s.dateOfBirth), age: ageOn(s.dateOfBirth), bloodGroup: s.bloodGroup, faydaId: s.faydaId, medicalNotes: s.medicalNotes,
@@ -47,7 +48,8 @@ async function studentProfile(id: string, role: Parameters<typeof can>[0], yearI
 }
 
 /** Accepts a scanned QR (verification URL or token) or a typed/barcode student number. */
-export async function scanAction(raw: string, mode: 'IN' | 'OUT' | 'VERIFY'): Promise<ScanResult> {
+export async function scanAction(raw: string, mode: 'IN' | 'OUT' | 'VERIFY') {
+  return attempt(async (): Promise<ScanResult> => {
   const user = await actionUser(ACCESS.scanner);
   const text = raw.trim(); const year = await getCurrentYear();
   let studentNo: string | null = null; let signed = false;
@@ -65,9 +67,9 @@ export async function scanAction(raw: string, mode: 'IN' | 'OUT' | 'VERIFY'): Pr
     .where(sql`upper(${students.studentNo}) = ${studentNo}`);
   if (!st) return { kind: 'bad', title: 'Unknown student', detail: `No student with number ${studentNo}.` };
   const student = { id: st.id, name: `${st.first} ${st.father} ${st.grand}`, studentNo: st.no, className: st.grade ? `${st.grade} ${st.section}` : '—', photoV: st.photo?.getTime() ?? 0 };
-  const withProfile = async (r: ScanResult): Promise<ScanResult> => ({ ...r, profile: await studentProfile(st.id, user.role, year?.id ?? null, year?.startsOn ?? null) });
+  const withProfile = async (r: ScanResult): Promise<ScanResult> => ({ ...r, profile: await studentProfile(st.id, user.role, year?.startsOn ?? null) });
   if (st.status !== 'ACTIVE') return withProfile({ kind: 'bad', title: `Student is ${st.status.toLowerCase()}`, detail: 'This card is no longer valid for entry.', student });
-  const bal = year ? (await balances(year.id, [st.id])).get(st.id) : undefined;
+  const bal = (await balances([st.id])).get(st.id);
   const feeWarning = bal && bal.overdue > 0 ? `${bal.overdue} fee item(s) overdue — refer to the finance office` : undefined;
   const note = signed ? '' : ' (number typed or barcode — compare the photo)';
   if (mode === 'VERIFY') return withProfile({ kind: 'ok', title: 'Valid student card', detail: `${student.className} · ${student.studentNo}${note}`, student, feeWarning });
@@ -75,11 +77,12 @@ export async function scanAction(raw: string, mode: 'IN' | 'OUT' | 'VERIFY'): Pr
   if (r.duplicate) return withProfile({ kind: 'warn', title: 'Already checked in', detail: `First scan today at ${r.firstTime}`, student, feeWarning });
   if (mode === 'OUT') return withProfile({ kind: 'ok', title: `Checked out · ${r.time}`, detail: student.className + note, student });
   return withProfile({ kind: r.late ? 'warn' : 'ok', title: r.late ? `Late · ${r.time}` : `Checked in · ${r.time}`, detail: student.className + note, student, feeWarning });
+  });
 }
 
 export async function gateSummaryAction() {
+  return attempt(async () => {
   await actionUser(ACCESS.scanner);
-  const { todayISO } = await import('@/lib/ethiopian');
   const today = todayISO();
   const r = await db.execute<{ inn: number; late: number; out: number; active: number }>(sql`select
     (select count(distinct student_id) from gate_scans where local_date = ${today} and direction = 'IN')::int as inn,
@@ -87,4 +90,5 @@ export async function gateSummaryAction() {
     (select count(distinct student_id) from gate_scans where local_date = ${today} and direction = 'OUT')::int as out,
     (select count(*) from students where status = 'ACTIVE')::int as active`);
   return r.rows[0];
+  });
 }

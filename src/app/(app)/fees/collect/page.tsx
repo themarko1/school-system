@@ -6,7 +6,7 @@ import { requireUser } from '@/lib/auth';
 import { ACCESS } from '@/lib/permissions';
 import { getCurrentYear, getSettings } from '@/lib/school';
 import { studentAccount } from '@/lib/fees';
-import { formatEth } from '@/lib/ethiopian';
+import { formatEth, todayISO } from '@/lib/ethiopian';
 import { formatBirr, fullName } from '@/lib/utils';
 import { PageHeader, Empty } from '@/components/page-header';
 import { Card } from '@/components/ui/card';
@@ -22,7 +22,6 @@ export default async function CollectPage({ searchParams }: { searchParams: Prom
   const id = sp.student && /^[0-9a-f-]{36}$/i.test(sp.student) ? sp.student : null;
   const [st] = id ? await db.select({ s: students, grade: gradeLevels.name, sec: sections.name }).from(students).leftJoin(sections, eq(sections.id, students.sectionId)).leftJoin(gradeLevels, eq(gradeLevels.id, sections.gradeLevelId)).where(eq(students.id, id)) : [];
   const acc = st && year ? await studentAccount(st.s.id, year.id) : null;
-  const penaltyMonths = new Set(acc?.rows.filter(r => r.kind === 'PENALTY').map(r => r.month));
   return (
     <>
       <PageHeader title="Collect payment" description="Record tuition, registration and bus payments, then print the receipt." back={{ href: '/fees', label: 'Fees' }} />
@@ -35,9 +34,9 @@ export default async function CollectPage({ searchParams }: { searchParams: Prom
             <div className="flex-1"><Link href={`/students/${st.s.id}?tab=fees`} className="font-semibold hover:underline">{fullName(st.s)}</Link><div className="text-sm text-muted-foreground">{st.s.studentNo} · {st.grade ? `${st.grade} ${st.sec}` : 'No class'}{st.s.discountPct ? ` · ${st.s.discountPct}% ${st.s.discountReason}` : ''}</div></div>
             <div className="text-right"><div className="text-xs text-muted-foreground">Due now</div><div className="text-xl font-semibold tabular-nums">{formatBirr(acc.dueNow)}</div>{acc.overdueCount > 0 && <Badge tone="danger">{acc.overdueCount} overdue</Badge>}</div>
           </Card>
-          <CollectForm key={st.s.id + acc.paidTotal} studentId={st.s.id} isAdmin={user.role === 'ADMIN'}
-            rows={acc.rows.filter(r => r.outstanding > 0).map(r => ({ id: r.id, description: r.description, kind: r.kind, month: r.month, dueDate: r.dueDate, dueLabel: formatEth(r.dueDate), outstanding: r.outstanding, status: r.status,
-              penalty: r.kind === 'TUITION' && r.status === 'overdue' && !penaltyMonths.has(r.month) ? Math.round((r.amount * settings.penaltyPct) / 100) : 0 }))} />
+          <CollectForm key={st.s.id + acc.charges.map(c => c.paid).join()} studentId={st.s.id} isAdmin={user.role === 'ADMIN'} today={todayISO()} penaltyPct={settings.penaltyPct}
+            charges={acc.charges.map(({ id, academicYearId, kind, month, amount, paid, dueDate, voided, waived }) => ({ id, academicYearId, kind, month, amount, paid, dueDate, voided, waived }))}
+            rows={acc.rows.filter(r => r.outstanding > 0).map(r => ({ id: r.id, description: r.description, dueLabel: formatEth(r.dueDate), outstanding: r.outstanding, status: r.status }))} />
         </>
       )}
     </>

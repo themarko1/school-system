@@ -1,4 +1,6 @@
 'use client';
+import { plural } from '@/lib/utils';
+import { unwrap } from '@/lib/safe';
 import { useState, useTransition } from 'react';
 import { toast } from 'sonner';
 import { Plus, Trash2 } from 'lucide-react';
@@ -23,14 +25,18 @@ export function ComponentsEditor({ yearId, initial }: { yearId: number; initial:
       </div>
       <div className="flex items-center justify-end gap-3 border-t bg-sidebar px-5 py-3">
         <span className={`mr-auto text-sm ${total === 100 ? 'text-green-700' : 'text-danger'}`}>Total {total} / 100</span>
-        <Button disabled={pending || total !== 100} onClick={() => start(async () => { try { await saveComponentsAction(yearId, rows); toast.success('Assessments saved'); } catch (e) { toast.error(e instanceof Error ? e.message : 'Failed'); } })}>Save</Button>
+        <Button disabled={pending || total !== 100} onClick={() => start(async () => { try { await unwrap(saveComponentsAction(yearId, rows)); toast.success('Assessments saved'); } catch (e) { toast.error(e instanceof Error ? e.message : 'Failed'); } })}>Save</Button>
       </div>
     </div>
   );
 }
 
-export function YearButtons({ next, setCurrent }: { next?: number; setCurrent?: number }) {
+export function YearButtons({ next, setCurrent, label, preview }: { next?: number; setCurrent?: number; label?: string; preview?: { placed: number; unplaced: number; graduating: number } }) {
   const [pending, start] = useTransition();
-  if (setCurrent) return <Button size="sm" variant="outline" disabled={pending} onClick={() => confirm('Make this the current academic year? Students, fees and marks screens will switch to it.') && start(async () => { await setCurrentYearAction(setCurrent); toast.success('Current year changed'); })}>Make current</Button>;
-  return <Button size="sm" variant="outline" disabled={pending} onClick={() => confirm(`Create academic year ${next} E.C.?`) && start(async () => { try { await createYearAction(next!); toast.success(`${next} E.C. created`); } catch (e) { toast.error(e instanceof Error ? e.message : 'Failed'); } })}><Plus />Start {next} E.C.</Button>;
+  if (setCurrent) {
+    const p = preview ?? { placed: 0, unplaced: 0, graduating: 0 };
+    const text = [`Make ${label} the current academic year?`, '', `${plural(p.placed, 'student')} will be moved to a ${label} class and billed for the year.`, p.graduating ? `${plural(p.graduating, 'student')} will graduate.` : '', p.unplaced ? `WARNING: ${plural(p.unplaced, 'active student')} without a class in ${label}. Use Year-end promotion first, or they will be left without one.` : ''].filter((l, i) => l || i === 1).join('\n');
+    return <Button size="sm" variant="outline" disabled={pending} onClick={() => confirm(text) && start(async () => { try { await unwrap(setCurrentYearAction(setCurrent)); toast.success('Current year changed'); } catch (e) { toast.error((e as Error).message); } })}>{pending ? 'Switching…' : 'Make current'}</Button>;
+  }
+  return <Button size="sm" variant="outline" disabled={pending} onClick={() => confirm(`Create academic year ${next} E.C.?`) && start(async () => { try { await unwrap(createYearAction(next!)); toast.success(`${next} E.C. created`); } catch (e) { toast.error(e instanceof Error ? e.message : 'Failed'); } })}><Plus />Start {next} E.C.</Button>;
 }

@@ -3,13 +3,16 @@ import { and, desc, eq, gte, isNull, sql } from 'drizzle-orm';
 import { CircleCheck, Circle, Users, ClipboardCheck, Wallet, TriangleAlert, UserPlus, ScanQrCode } from 'lucide-react';
 import { db } from '@/db';
 import { attendance, feeStructures, gateScans, gradeLevels, payments, sections, students, teachingAssignments, users } from '@/db/schema';
-import { requireUser } from '@/lib/auth';
+import { requireUser, type SessionUser } from '@/lib/auth';
+import { eventsBetween, noticesFor } from '@/lib/releases';
+import { listPeriods, teacherTimetable } from '@/lib/timetable';
+import { EventItem, NoticeItem } from '@/components/notices';
 import { ACCESS, can } from '@/lib/permissions';
 import { getCurrentYear, getSettings, termOf } from '@/lib/school';
 import { balances, METHOD_LABEL } from '@/lib/fees';
 import { teacherScope, listSections } from '@/lib/academics';
 import { markCountForSectionSubject } from '@/lib/results';
-import { MONTHS, formatEth, toEth, toISO, todayISO, WEEKDAYS, weekday } from '@/lib/ethiopian';
+import { MONTHS, addDays, formatEth, toEth, toISO, todayISO, WEEKDAYS, weekday } from '@/lib/ethiopian';
 import { formatBirr, pct } from '@/lib/utils';
 import { PageHeader } from '@/components/page-header';
 import { Card, CardHeader, CardContent, Stat } from '@/components/ui/card';
@@ -24,7 +27,7 @@ export default async function Dashboard() {
   const [year, s] = await Promise.all([getCurrentYear(), getSettings()]);
   const today = todayISO(); const greeting = `Selam, ${user.name.split(' ')[0]}`;
   const sub = `${WEEKDAYS[weekday(today)]}, ${formatEth(today)} E.C.${year ? ` · ${year.ecYear} E.C., semester ${termOf(year, today)}` : ''}`;
-  if (user.role === 'TEACHER') return <TeacherHome userId={user.id} title={greeting} sub={sub} />;
+  if (user.role === 'TEACHER') return <TeacherHome user={user} title={greeting} sub={sub} />;
 
   const [byGrade, [{ inToday }], att, [{ teachers }], [{ feeRows }], [{ secCount }]] = await Promise.all([
     db.select({ grade: gradeLevels.name, sort: gradeLevels.sortOrder, m: sql<number>`count(*) filter (where ${students.sex} = 'M')::int`, f: sql<number>`count(*) filter (where ${students.sex} = 'F')::int` })
@@ -43,8 +46,8 @@ export default async function Dashboard() {
   if (fees && year) {
     const e = toEth(today);
     [{ collected }] = await db.select({ collected: sql<number>`coalesce(sum(${payments.amount}),0)::bigint` }).from(payments).where(and(gte(payments.paidOn, toISO(e.year, e.month, 1)), isNull(payments.voidedAt)));
-    overdue = [...(await balances(year.id)).values()].filter(b => b.overdue > 0).length;
-    recent = await db.select({ id: payments.id, receiptNo: payments.receiptNo, amount: payments.amount, method: payments.method, first: students.firstName, father: students.fatherName }).from(payments).innerJoin(students, eq(students.id, payments.studentId)).orderBy(desc(payments.createdAt)).limit(6);
+    overdue = [...(await balances()).values()].filter(b => b.overdue > 0).length;
+    recent = await db.select({ id: payments.id, receiptNo: payments.receiptNo, amount: payments.amount, method: payments.method, first: students.firstName, father: students.fatherName }).from(payments).innerJoin(students, eq(students.id, payments.studentId)).where(isNull(payments.voidedAt)).orderBy(desc(payments.createdAt)).limit(6);
   }
   const setup = [
     { done: s.name !== 'My School' && !!s.phone, label: 'Fill in the school profile and logo', href: '/settings' },
@@ -53,6 +56,7 @@ export default async function Dashboard() {
     { done: feeRows > 0, label: 'Set the fee structure', href: '/settings/fees' },
     { done: total > 0, label: 'Register students', href: '/students/new' },
   ];
+  const [notices, events, [{ noClass }]] = await Promise.all([noticesFor(user, 3), eventsBetween(today, addDays(today, 45), 6), db.select({ noClass: sql<number>`count(*)::int` }).from(students).where(and(eq(students.status, 'ACTIVE'), isNull(students.sectionId)))]);
   const maxGrade = Math.max(1, ...byGrade.map(g => g.m + g.f));
   return (
     <>
@@ -61,6 +65,7 @@ export default async function Dashboard() {
         <Card className="mb-5"><CardHeader title="Getting started" description={`${setup.filter(x => x.done).length} of ${setup.length} done`} />
           <div className="grid gap-1 p-3 sm:grid-cols-2 lg:grid-cols-3">{setup.map(x => <Link key={x.label} href={x.href} className="flex items-center gap-2 rounded-md px-2 py-2 text-sm hover:bg-muted">{x.done ? <CircleCheck className="size-4 text-brand" /> : <Circle className="size-4 text-muted-foreground" />}<span className={x.done ? 'text-muted-foreground line-through' : ''}>{x.label}</span></Link>)}</div></Card>
       )}
+      {noClass > 0 && can(user.role, 'studentsEdit') && <div className="mb-5 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">{noClass} active student{noClass === 1 ? ' has' : 's have'} no class this year. <Link href="/students?section=none" className="font-medium underline">Place them</Link></div>}
       <div className="mb-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Stat label="Active students" value={total} sub={`${M} boys · ${F} girls`} icon={<Users />} />
         <Stat label="Arrived today" value={total ? `${pct(inToday, total)}%` : '—'} sub={`${inToday} scanned in${todayAtt ? ` · ${todayAtt.l} late · ${todayAtt.a} absent` : ''}`} icon={<ClipboardCheck />} />
@@ -77,6 +82,7 @@ export default async function Dashboard() {
         <Card><CardHeader title="Attendance" description="Last 10 days with a register" />
           <CardContent className="grid gap-2">{att.length === 0 ? <p className="text-sm text-muted-foreground">No attendance recorded yet.</p> : att.map(a => { const r = pct(a.p, a.n); return (
             <div key={a.date} className="grid grid-cols-[96px_1fr_48px] items-center gap-3 text-sm"><span className="text-muted-foreground">{formatEth(a.date, 'short')}</span><div className="h-2.5 overflow-hidden rounded-full bg-muted"><div className={r < 85 ? 'h-full bg-amber-500' : 'h-full bg-brand'} style={{ width: `${r}%` }} /></div><span className="text-right tabular-nums">{r}%</span></div>); })}</CardContent></Card>
+        <HomeNews notices={notices} events={events} />
         {fees && recent.length > 0 && (
           <Card className="lg:col-span-2"><CardHeader title="Latest payments" action={<Link href="/fees/payments" className="text-sm text-brand hover:underline">All payments</Link>} />
             <Table><THead><TR><TH>Receipt</TH><TH>Student</TH><TH>Method</TH><TH className="text-right">Amount</TH></TR></THead>
@@ -87,8 +93,10 @@ export default async function Dashboard() {
   );
 }
 
-async function TeacherHome({ userId, title, sub }: { userId: string; title: string; sub: string }) {
-  const [scope, secs, year] = await Promise.all([teacherScope(userId), listSections(), getCurrentYear()]);
+async function TeacherHome({ user, title, sub }: { user: SessionUser; title: string; sub: string }) {
+  const userId = user.id; const today = todayISO();
+  const [scope, secs, year, notices, events, periods] = await Promise.all([teacherScope(userId), listSections(), getCurrentYear(), noticesFor(user, 3), eventsBetween(today, addDays(today, 45), 6), listPeriods()]);
+  const lessons = year ? (await teacherTimetable(userId, year.id)).filter(s => s.day === weekday(today)) : [];
   const term = year ? termOf(year, todayISO()) : 1;
   const name = new Map(secs.map(s => [s.id, s.label]));
   const subjNames = scope.teaching.length ? await db.select({ sectionId: teachingAssignments.sectionId, subjectId: teachingAssignments.subjectId }).from(teachingAssignments).where(eq(teachingAssignments.teacherId, userId)) : [];
@@ -98,13 +106,24 @@ async function TeacherHome({ userId, title, sub }: { userId: string; title: stri
     <>
       <PageHeader title={title} description={sub} actions={scope.homeroom.length > 0 ? <Button asChild><Link href="/attendance"><ClipboardCheck />Take attendance</Link></Button> : undefined} />
       <div className="grid gap-5 lg:grid-cols-2">
+        {periods.length > 0 && <Card><CardHeader title="My lessons today" action={<Link href="/timetable?view=teacher" className="text-sm text-brand hover:underline">Full timetable</Link>} />{lessons.length === 0 ? <CardContent><p className="text-sm text-muted-foreground">No lessons today.</p></CardContent> : <Table><TBody>{periods.flatMap(p => lessons.filter(l => l.periodId === p.id).map(l => <TR key={p.id}><TD className="tabular-nums text-muted-foreground">{p.startsAt}–{p.endsAt}</TD><TD className="font-medium">{l.grade} {l.section}</TD><TD>{l.subject}</TD><TD className="text-muted-foreground">{l.room}</TD></TR>))}</TBody></Table>}</Card>}
         <Card><CardHeader title="My homeroom" />
           <CardContent>{scope.homeroom.length === 0 ? <p className="text-sm text-muted-foreground">You are not a homeroom teacher this year.</p> : scope.homeroom.map(id => <div key={id} className="flex items-center justify-between py-1 text-sm"><span className="font-medium">{name.get(id)}</span><span className="flex gap-2"><Button variant="outline" size="sm" asChild><Link href={`/attendance?section=${id}`}>Attendance</Link></Button><Button variant="outline" size="sm" asChild><Link href={`/report-cards?section=${id}`}>Report cards</Link></Button></span></div>)}</CardContent></Card>
         <Card><CardHeader title={`My classes · semester ${term}`} description="Marks entered so far" />
           {scope.teaching.length === 0 ? <CardContent><p className="text-sm text-muted-foreground">No subjects assigned yet.</p></CardContent> :
             <Table><TBody>{scope.teaching.map((t, i) => <TR key={i}><TD className="font-medium">{name.get(t.sectionId)}</TD><TD>{sn.get(t.subjectId)}</TD><TD className="text-right text-xs text-muted-foreground">{counts[i]} marks</TD><TD className="text-right"><Button variant="outline" size="sm" asChild><Link href={`/marks?section=${t.sectionId}&subject=${t.subjectId}&term=${term}`}>Enter marks</Link></Button></TD></TR>)}</TBody></Table>}
         </Card>
+        <HomeNews notices={notices} events={events} />
       </div>
+    </>
+  );
+}
+
+function HomeNews({ notices, events }: { notices: Awaited<ReturnType<typeof noticesFor>>; events: Awaited<ReturnType<typeof eventsBetween>> }) {
+  return (
+    <>
+      {notices.length > 0 && <Card className="self-start"><CardHeader title="Announcements" action={<Link href="/announcements" className="text-sm text-brand hover:underline">All</Link>} /><div className="divide-y">{notices.map(n => <NoticeItem key={n.id} n={n} showAudience />)}</div></Card>}
+      {events.length > 0 && <Card className="self-start"><CardHeader title="Coming up" description="Next 45 days" action={<Link href="/calendar" className="text-sm text-brand hover:underline">Calendar</Link>} /><div className="divide-y">{events.map(e => <EventItem key={e.id} e={e} />)}</div></Card>}
     </>
   );
 }

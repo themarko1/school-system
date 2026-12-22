@@ -1,4 +1,5 @@
 'use client';
+import { unwrap } from '@/lib/safe';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import jsQR from 'jsqr';
 import { CalendarCheck, Camera, CameraOff, CircleCheck, ExternalLink, HeartPulse, Phone, ScanLine, TriangleAlert, Users, Wallet, X } from 'lucide-react';
@@ -25,13 +26,13 @@ export function Scanner({ canGate }: { canGate: boolean }) {
   const video = useRef<HTMLVideoElement>(null); const stream = useRef<MediaStream | null>(null); const raf = useRef(0);
   const last = useRef({ text: '', at: 0 }); const wedge = useRef<HTMLInputElement>(null); const modeRef = useRef(mode); modeRef.current = mode;
 
-  const refresh = useCallback(() => { gateSummaryAction().then(setSum).catch(() => {}); }, []);
+  const refresh = useCallback(() => { unwrap(gateSummaryAction()).then(setSum).catch(() => {}); }, []);
   useEffect(() => { refresh(); const t = setInterval(refresh, 30000); return () => clearInterval(t); }, [refresh]);
 
   const handle = useCallback(async (text: string) => {
     const now = Date.now(); if (text === last.current.text && now - last.current.at < 4000) return; last.current = { text, at: now };
     setBusy(true);
-    try { const r = await scanAction(text, modeRef.current); setResult(r); beep(r.kind === 'ok'); setLog(l => [{ ...r, at: new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) }, ...l].slice(0, 30)); refresh(); }
+    try { const r = await unwrap(scanAction(text, modeRef.current)); setResult(r); beep(r.kind === 'ok'); setLog(l => [{ ...r, at: new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) }, ...l].slice(0, 30)); refresh(); }
     catch (e) { setResult({ kind: 'bad', title: 'Could not record the scan', detail: e instanceof Error ? e.message : 'Check the connection and try again.' }); beep(false); }
     finally { setBusy(false); }
   }, [refresh]);

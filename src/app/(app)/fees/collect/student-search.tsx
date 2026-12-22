@@ -1,13 +1,15 @@
 'use client';
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { toast } from 'sonner';
+import { unwrap } from '@/lib/safe';
 import { Search } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { searchStudentsAction } from './search-action';
 
 export function StudentSearch() {
   const [q, setQ] = useState(''); const [res, setRes] = useState<{ id: string; name: string; no: string; cls: string }[]>([]); const router = useRouter();
-  useEffect(() => { if (q.trim().length < 2) { setRes([]); return; } const t = setTimeout(() => searchStudentsAction(q).then(setRes), 250); return () => clearTimeout(t); }, [q]);
+  useEffect(() => { if (q.trim().length < 2) { setRes([]); return; } let live = true; const t = setTimeout(() => unwrap(searchStudentsAction(q)).then(r => { if (live) setRes(r); }).catch(e => toast.error((e as Error).message)), 250); return () => { live = false; clearTimeout(t); }; }, [q]);
   return (
     <div className="relative w-full max-w-md">
       <Search className="pointer-events-none absolute left-2.5 top-2.5 size-4 text-muted-foreground" />

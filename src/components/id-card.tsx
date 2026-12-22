@@ -93,7 +93,7 @@ export async function IdCardFront({ s, st, year }: { s: Settings; st: CardStuden
       </div>
 
       {/* ID number + barcode */}
-      <div className="absolute bottom-[2.6mm] left-[29.5mm] flex h-[10mm] w-[40mm] flex-col justify-center rounded-[1.2mm] bg-white px-[1.6mm] shadow-[0_0_0_0.2mm_rgba(0,0,0,0.12)]">
+      <div className="absolute bottom-[2.6mm] left-[29.5mm] right-[3.5mm] flex h-[10mm] flex-col justify-center rounded-[1.2mm] bg-white px-[1.6mm] shadow-[0_0_0_0.2mm_rgba(0,0,0,0.12)]">
         <div className="flex items-baseline justify-between leading-none">
           <span className="text-[1.5mm] font-semibold uppercase tracking-wide text-zinc-500">ID No.</span>
           <span className="font-mono text-[2.7mm] font-bold tracking-[0.04em]">{st.studentNo}</span>
@@ -101,9 +101,6 @@ export async function IdCardFront({ s, st, year }: { s: Settings; st: CardStuden
         <div className="mt-[0.8mm] h-[4.6mm]" dangerouslySetInnerHTML={{ __html: code39(st.studentNo) }} />
       </div>
 
-      {/* Ghost photo (security feature) */}
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={photo} alt="" className="absolute bottom-[2.6mm] right-[3.5mm] h-[11mm] w-[9mm] rounded-[1mm] object-cover opacity-45 grayscale" />
     </div>
   );
 }

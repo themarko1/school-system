@@ -1,4 +1,5 @@
 'use client';
+import { unwrap } from '@/lib/safe';
 import { useState, useTransition } from 'react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
@@ -15,7 +16,7 @@ export function VoidButton({ id, receiptNo }: { id: string; receiptNo: string })
         <DialogContent title={`Void receipt ${receiptNo}?`} description="The payment stays in the records marked as void, and the fees it covered become unpaid again. This cannot be undone.">
           <Input value={reason} onChange={e => setReason(e.target.value)} placeholder="Reason, e.g. entered for the wrong student" />
           <div className="flex justify-end gap-2"><Button variant="outline" onClick={() => setOpen(false)}>Cancel</Button>
-            <Button variant="destructive" disabled={pending || reason.trim().length < 5} onClick={() => start(async () => { try { await voidPaymentAction(id, reason); toast.success('Payment voided'); setOpen(false); } catch (e) { toast.error(e instanceof Error ? e.message : 'Failed'); } })}>Void payment</Button></div>
+            <Button variant="destructive" disabled={pending || reason.trim().length < 5} onClick={() => start(async () => { try { await unwrap(voidPaymentAction(id, reason)); toast.success('Payment voided'); setOpen(false); } catch (e) { toast.error(e instanceof Error ? e.message : 'Failed'); } })}>Void payment</Button></div>
         </DialogContent>
       </Dialog>
     </>

@@ -1,3 +1,4 @@
+import { idParam } from '@/lib/params';
 import Link from 'next/link';
 import { requireUser } from '@/lib/auth';
 import { ACCESS } from '@/lib/permissions';
@@ -15,7 +16,7 @@ export default async function PrintCards({ searchParams }: { searchParams: Promi
   const user = await requireUser(ACCESS.idCards);
   const sp = await searchParams; const mode = sp.mode === 'cr80' ? 'cr80' : 'a4'; const backs = sp.backs !== '0';
   const ids = sp.ids?.split(',').filter(x => /^[0-9a-f-]{36}$/i.test(x));
-  const list = await cardStudents(ids ? { ids } : { sectionId: Number(sp.section) || -1 });
+  const list = await cardStudents(ids ? { ids } : { sectionId: idParam(sp.section) ?? -1 });
   const [s, year] = await Promise.all([getSettings(), getCurrentYear()]);
   if (!year) return <p className="p-8">Create an academic year first.</p>;
   await audit(user.id, 'idcards.print', 'student', ids?.join(',').slice(0, 200) ?? `section:${sp.section}`, { count: list.length, mode });

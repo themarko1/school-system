@@ -25,6 +25,8 @@
   * { @apply border-border; }
   html { -webkit-text-size-adjust: 100%; }
   body { @apply bg-background text-foreground antialiased; font-feature-settings: "cv11", "ss01"; }
+  /* wide tables scroll inside their card instead of widening the page on phones */
+  main .grid > * { min-width: 0; }
   :focus-visible { outline: 2px solid var(--color-brand); outline-offset: 2px; }
   input[type="number"]::-webkit-inner-spin-button { opacity: .4; }
 }
