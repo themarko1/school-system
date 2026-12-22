@@ -15,6 +15,7 @@ import { markCountForSectionSubject } from '@/lib/results';
 import { MONTHS, addDays, formatEth, toEth, toISO, todayISO, WEEKDAYS, weekday } from '@/lib/ethiopian';
 import { formatBirr, pct } from '@/lib/utils';
 import { PageHeader } from '@/components/page-header';
+import { AttendanceChart, EnrollmentChart } from './charts';
 import { Card, CardHeader, CardContent, Stat } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -34,13 +35,15 @@ export default async function Dashboard() {
       .from(students).innerJoin(sections, eq(sections.id, students.sectionId)).innerJoin(gradeLevels, eq(gradeLevels.id, sections.gradeLevelId)).where(eq(students.status, 'ACTIVE')).groupBy(gradeLevels.name, gradeLevels.sortOrder).orderBy(gradeLevels.sortOrder),
     db.select({ inToday: sql<number>`count(distinct ${gateScans.studentId})::int` }).from(gateScans).where(and(eq(gateScans.localDate, today), eq(gateScans.direction, 'IN'))),
     db.select({ date: attendance.date, p: sql<number>`count(*) filter (where ${attendance.status} in ('P','L'))::int`, l: sql<number>`count(*) filter (where ${attendance.status} = 'L')::int`, a: sql<number>`count(*) filter (where ${attendance.status} = 'A')::int`, n: sql<number>`count(*)::int` })
-      .from(attendance).where(gte(attendance.date, toISO(toEth(today).year, 1, 1))).groupBy(attendance.date).orderBy(desc(attendance.date)).limit(10),
+      .from(attendance).where(gte(attendance.date, toISO(toEth(today).year, 1, 1))).groupBy(attendance.date).orderBy(desc(attendance.date)).limit(11),
     db.select({ teachers: sql<number>`count(*)::int` }).from(users).where(and(eq(users.role, 'TEACHER'), eq(users.active, true))),
     year ? db.select({ feeRows: sql<number>`count(*)::int` }).from(feeStructures).where(eq(feeStructures.academicYearId, year.id)) : Promise.resolve([{ feeRows: 0 }]),
     year ? db.select({ secCount: sql<number>`count(*)::int` }).from(sections).where(eq(sections.academicYearId, year.id)) : Promise.resolve([{ secCount: 0 }]),
   ]);
   const M = byGrade.reduce((a, g) => a + g.m, 0), F = byGrade.reduce((a, g) => a + g.f, 0), total = M + F;
   const todayAtt = att.find(a => a.date === today);
+  // today joins the graph once every student is marked; before that its percentage would mislead
+  const days = att.filter(a => a.date !== today || a.n >= total).slice(0, 10).reverse().map(a => { const e = toEth(a.date); return { date: a.date, label: formatEth(a.date), tick: `${e.day}/${e.month}`, rate: pct(a.p, a.n), present: a.p, late: a.l, absent: a.a, excused: a.n - a.p - a.a }; });
   const fees = can(user.role, 'fees');
   let collected = 0, overdue = 0, recent: { id: string; receiptNo: string; amount: number; method: keyof typeof METHOD_LABEL; first: string; father: string }[] = [];
   if (fees && year) {
@@ -57,7 +60,6 @@ export default async function Dashboard() {
     { done: total > 0, label: 'Register students', href: '/students/new' },
   ];
   const [notices, events, [{ noClass }]] = await Promise.all([noticesFor(user, 3), eventsBetween(today, addDays(today, 45), 6), db.select({ noClass: sql<number>`count(*)::int` }).from(students).where(and(eq(students.status, 'ACTIVE'), isNull(students.sectionId)))]);
-  const maxGrade = Math.max(1, ...byGrade.map(g => g.m + g.f));
   return (
     <>
       <PageHeader title={greeting} description={sub} actions={<>{can(user.role, 'scanner') && <Button variant="outline" asChild><Link href="/scanner"><ScanQrCode />Gate scanner</Link></Button>}{can(user.role, 'studentsEdit') && <Button asChild><Link href="/students/new"><UserPlus />New admission</Link></Button>}</>} />
@@ -74,14 +76,8 @@ export default async function Dashboard() {
           : <><Stat label="Classes" value={secCount} icon={<Users />} /><Stat label="Teachers" value={teachers} icon={<Users />} /></>}
       </div>
       <div className="grid gap-5 lg:grid-cols-2">
-        <Card><CardHeader title="Enrollment by grade" description="Active students, boys and girls" />
-          <CardContent className="grid gap-2">{byGrade.length === 0 ? <p className="text-sm text-muted-foreground">No students yet.</p> : byGrade.map(g => (
-            <div key={g.grade} className="grid grid-cols-[72px_1fr_40px] items-center gap-3 text-sm"><span className="text-muted-foreground">{g.grade}</span>
-              <div className="flex h-2.5 overflow-hidden rounded-full bg-muted"><div className="bg-brand" style={{ width: `${(g.m / maxGrade) * 100}%` }} /><div className="bg-brand/45" style={{ width: `${(g.f / maxGrade) * 100}%` }} /></div><span className="text-right tabular-nums">{g.m + g.f}</span></div>
-          ))}<div className="mt-1 flex gap-4 text-xs text-muted-foreground"><span className="flex items-center gap-1.5"><i className="size-2 rounded-full bg-brand" />Boys</span><span className="flex items-center gap-1.5"><i className="size-2 rounded-full bg-brand/45" />Girls</span></div></CardContent></Card>
-        <Card><CardHeader title="Attendance" description="Last 10 days with a register" />
-          <CardContent className="grid gap-2">{att.length === 0 ? <p className="text-sm text-muted-foreground">No attendance recorded yet.</p> : att.map(a => { const r = pct(a.p, a.n); return (
-            <div key={a.date} className="grid grid-cols-[96px_1fr_48px] items-center gap-3 text-sm"><span className="text-muted-foreground">{formatEth(a.date, 'short')}</span><div className="h-2.5 overflow-hidden rounded-full bg-muted"><div className={r < 85 ? 'h-full bg-amber-500' : 'h-full bg-brand'} style={{ width: `${r}%` }} /></div><span className="text-right tabular-nums">{r}%</span></div>); })}</CardContent></Card>
+        <Card><CardHeader title="Attendance" /><CardContent>{days.length === 0 ? <p className="text-sm text-muted-foreground">No attendance recorded yet.</p> : <AttendanceChart days={days} />}</CardContent></Card>
+        <Card><CardHeader title="Enrollment by grade" /><CardContent>{byGrade.length === 0 ? <p className="text-sm text-muted-foreground">No students yet.</p> : <EnrollmentChart grades={byGrade.map(({ grade, m, f }) => ({ grade, m, f }))} />}</CardContent></Card>
         <HomeNews notices={notices} events={events} />
         {fees && recent.length > 0 && (
           <Card className="lg:col-span-2"><CardHeader title="Latest payments" action={<Link href="/fees/payments" className="text-sm text-brand hover:underline">All payments</Link>} />
